@@ -11,6 +11,7 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
+#include "esphome/core/helpers.h"
 #include "registers.h"
 
 #include <algorithm>
@@ -301,6 +302,15 @@ public:
     case 9:
       get_time_delay_();
       break;
+    case 10:
+      this->poll_rf_diagnostic_(CMD_GET_INPUTS);
+      break;
+    case 11:
+      this->poll_rf_diagnostic_(CMD_GET_ANALOG_VALUES);
+      break;
+    case 12:
+      this->poll_rf_diagnostic_(CMD_GET_RF_STATUS);
+      break;
     default:
       ESP_LOGI(TAG, "Component update: %d", update_counter_);
       break;
@@ -312,7 +322,7 @@ public:
     }
 
     update_counter_++;
-    if (update_counter_ > 9) // num_update_counter_elements_
+    if (update_counter_ > (this->rf_diagnostics_ ? 12 : 9))
     {
       update_counter_ = 0;
     }
@@ -346,18 +356,25 @@ public:
     4. process RX data
     */
 
+    const bool rf_poll = this->rf_diagnostics_ && this->bus_owner_ != BusOwner::PROXY &&
+                         is_rf_diagnostic_reply_(this->expected_reply_);
+    if ((rf_poll || this->bus_owner_ != BusOwner::IDLE) &&
+        (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
+    {
+      if (rf_poll)
+        ESP_LOGD(TAG, "RF diagnostics: no reply to 0x%02X (timeout; command may be unsupported)",
+                 this->expected_reply_ - 1U);
+      else
+        ESP_LOGW(TAG, "Unit bus transaction timeout (owner=%u), releasing", static_cast<unsigned>(this->bus_owner_));
+      this->caRxIdx_u8 = 0;
+      this->release_bus_();
+    }
     if (this->has_proxy_uart_)
     {
       // A partial unit frame blocks the bus (see try_acquire_bus_), so drop it
-      // when the transaction times out or when the unit stops sending mid-frame.
-      if (this->bus_owner_ != BusOwner::IDLE && (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
-      {
-        ESP_LOGW(TAG, "Unit bus transaction timeout (owner=%u), releasing", static_cast<unsigned>(this->bus_owner_));
-        this->caRxIdx_u8 = 0;
-        this->release_bus_();
-      }
-      else if (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
-               (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS)
+      // when the unit stops sending mid-frame.
+      if (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
+          (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS)
       {
         ESP_LOGW(TAG, "Dropping incomplete unit frame (%u bytes)", this->caRxIdx_u8);
         this->caRxIdx_u8 = 0;
@@ -414,6 +431,7 @@ public:
   void set_level(int level) { set_level_(level); }
   void set_comfort_temperature(float temperature) { set_comfort_temperature_(temperature); }
   void set_communication_timeout(uint32_t timeout) { this->communication_timeout_ = timeout; }
+  void set_rf_diagnostics(bool enabled) { this->rf_diagnostics_ = enabled; }
   void set_connected(binary_sensor::BinarySensor *value) { this->connected = value; }
   void set_response_age(sensor::Sensor *value) { this->response_age = value; }
 
@@ -1594,6 +1612,22 @@ protected:
     }
   }
 
+  static bool is_rf_diagnostic_reply_(uint8_t reply)
+  {
+    return reply == RES_GET_INPUTS || reply == RES_GET_ANALOG_VALUES || reply == RES_GET_RF_STATUS;
+  }
+
+  void poll_rf_diagnostic_(uint8_t command)
+  {
+    // Best effort: skip this slot if a frame is already arriving; never retry
+    // an experimental read ahead of normal polls or queued writes.
+    if (this->caRxIdx_u8 == 0 && this->available() == 0 &&
+        (!this->has_proxy_uart_ || (this->proxy_rx_idx_ == 0 && this->uart_proxy_.available() == 0)) &&
+        this->write_command_(command, nullptr, 0))
+      this->bus_busy_since_ = millis();
+    this->last_command_sent_ = true;
+  }
+
   void get_ventilation_level_()
   {
     ESP_LOGD(TAG, "getting ventilation level");
@@ -1864,6 +1898,15 @@ protected:
         {
           if (this->bus_owner_ == BusOwner::ESP || !this->has_proxy_uart_)
             this->txACK_();
+          if (this->rf_diagnostics_ && buf[0] == 0 &&
+              (is_rf_diagnostic_reply_(buf[1]) || buf[1] == RES_GET_VENTILATION_LEVEL))
+          {
+            // Log the entire checksum-validated, de-escaped response body,
+            // including any bytes the regular decoder does not interpret.
+            [[maybe_unused]] char hex[(MAX_PROTOCOL_DATA_SIZE + 4) * 3];
+            ESP_LOGD(TAG, "RF diagnostics: GET 0x%02X response (%u payload bytes): %s", buf[1] - 1U, buf[2],
+                     format_hex_pretty_to(hex, buf, buf[2] + 4U, ' '));
+          }
           this->parseRxMessage_(buf);
           if (this->has_proxy_uart_ && this->bus_owner_ != BusOwner::ESP)
           {
@@ -1899,6 +1942,7 @@ protected:
   bool proxy_msg_pending_{false};
   bool proxy_pending_is_ack_{false};
   bool has_proxy_uart_{false};
+  bool rf_diagnostics_{false};
   bool last_command_sent_{true};
   BusOwner bus_owner_{BusOwner::IDLE};
   uint8_t expected_reply_{0};

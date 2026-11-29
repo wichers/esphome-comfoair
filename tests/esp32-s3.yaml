@@ -20,6 +20,7 @@ comfoair:
   id: comfoair_id
   name: ComfoAir
   uart_id: uart_bus
+  rf_diagnostics: true
   size_select:
     name: Unit size
   outside_air_temperature:

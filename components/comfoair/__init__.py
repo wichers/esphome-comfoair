@@ -61,6 +61,7 @@ CONF_PROXY_UART_ID = "proxy_uart"
 CONF_CONNECTED = "connected"
 CONF_RESPONSE_AGE = "response_age"
 CONF_COMMUNICATION_TIMEOUT = "communication_timeout"
+CONF_RF_DIAGNOSTICS = "rf_diagnostics"
 
 UNIT_WEEK = "w"
 
@@ -576,6 +577,7 @@ CONFIG_SCHEMA = (
     climate.climate_schema(ComfoAirComponent, icon="mdi:hvac").extend(
         {
             cv.Optional(CONF_PROXY_UART_ID): cv.use_id(uart.UARTComponent),
+            cv.Optional(CONF_RF_DIAGNOSTICS, default=False): cv.boolean,
             cv.Optional(
                 CONF_COMMUNICATION_TIMEOUT, default="90s"
             ): cv.positive_time_period_milliseconds,
@@ -622,6 +624,8 @@ async def to_code(config):
     await uart.register_uart_device(var, config)
     await climate.register_climate(var, config)
     cg.add(var.set_communication_timeout(config[CONF_COMMUNICATION_TIMEOUT].total_milliseconds))
+    if config[CONF_RF_DIAGNOSTICS]:
+        cg.add(var.set_rf_diagnostics(True))
     paren = await cg.get_variable(config[CONF_UART_ID])
     cg.add(var.set_uart_component(paren))
     if CONF_PROXY_UART_ID in config:

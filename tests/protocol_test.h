@@ -63,6 +63,7 @@ public:
   using ComfoAirComponent::checkRx_;
   using ComfoAirComponent::connector_board_version_;
   using ComfoAirComponent::connector_board_version_received_;
+  using ComfoAirComponent::expected_reply_;
   using ComfoAirComponent::firmware_version_;
   using ComfoAirComponent::firmware_version_received_;
   using ComfoAirComponent::last_command_sent_;
@@ -77,6 +78,104 @@ public:
   using ComfoAirComponent::update_counter_;
   using ComfoAirComponent::write_command_;
 };
+
+inline void run_rf_diagnostics_tests()
+{
+  using namespace esphome;
+  const std::vector<uint8_t> ack = {7, 0xF3};
+  for (bool proxy : {false, true})
+  {
+    TestUART unit, display, wire;
+    TestComfoAir component, encoder;
+    component.set_uart_parent(&unit);
+    encoder.set_uart_parent(&wire);
+    if (proxy)
+      component.set_proxy_uart_component(&display);
+    auto frame = [&](uint8_t command, const std::vector<uint8_t> &payload = {})
+    {
+      wire.output.clear();
+      encoder.write_command_(command, payload.data(), payload.size());
+      return wire.output;
+    };
+    auto receive = [&](const std::vector<uint8_t> &bytes)
+    {
+      unit.output.clear();
+      unit.input.assign(bytes.begin(), bytes.end());
+      component.loop();
+    };
+    auto poll = [&](uint8_t command)
+    {
+      unit.output.clear();
+      component.update();
+      CHECK(unit.output == frame(command));
+    };
+
+    component.update_counter_ = 9;
+    poll(CMD_GET_TIME_DELAY);
+    CHECK(component.update_counter_ == 0); // Default cycle is unchanged.
+    receive(frame(RES_GET_TIME_DELAY, std::vector<uint8_t>(8, 0)));
+    component.last_valid_response_ = millis() - 100;
+    const auto last_normal_reply = component.last_valid_response_;
+
+    component.set_rf_diagnostics(true);
+    component.update_counter_ = 9;
+    poll(CMD_GET_TIME_DELAY);
+    CHECK(component.update_counter_ == 10);
+    receive(frame(RES_GET_TIME_DELAY)); // Too short for the normal decoder.
+    poll(CMD_GET_INPUTS);
+    receive(ack); // ACK-only firmware must not wedge the polling cycle.
+    CHECK(component.expected_reply_ == RES_GET_INPUTS);
+    receive({7, 0xF0, 0, RES_GET_INPUTS});
+    const auto display_poll = frame(CMD_GET_TIME_DELAY);
+    if (proxy)
+    {
+      display.input.assign(display_poll.begin(), display_poll.end());
+      component.loop();
+      CHECK(unit.output.empty()); // It waits for the diagnostic transaction.
+    }
+    component.bus_busy_since_ = millis() - 600;
+    component.loop();
+    CHECK(component.caRxIdx_u8 == 0);
+    if (proxy)
+    {
+      CHECK(unit.output == display_poll && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+      const auto display_reply = frame(RES_GET_TIME_DELAY, std::vector<uint8_t>(8, 1));
+      receive(display_reply);
+      CHECK(unit.output.empty() && display.output == display_reply);
+      display.input.assign(ack.begin(), ack.end());
+      component.loop();
+      CHECK(unit.output == ack);
+      display.output.clear();
+      component.last_valid_response_ = last_normal_reply;
+    }
+    CHECK(component.expected_reply_ == 0 && component.bus_owner_ == TestComfoAir::BusOwner::IDLE);
+
+    poll(CMD_GET_ANALOG_VALUES);
+    auto corrupt = frame(RES_GET_ANALOG_VALUES, std::vector<uint8_t>(19, 0));
+    corrupt[5] = 1;
+    receive(corrupt);
+    CHECK(unit.output.empty() && component.expected_reply_ == 0);
+
+    poll(CMD_GET_RF_STATUS);
+    receive(frame(RES_GET_RF_STATUS, {1, 2, 3, 7, 5, 6, 7}));
+    CHECK(unit.output == ack && display.output.empty() && component.expected_reply_ == 0);
+    CHECK(component.update_counter_ == 0 && component.last_valid_response_ == last_normal_reply);
+
+    component.update_counter_ = 10;
+    poll(CMD_GET_INPUTS);
+    receive(frame(RES_GET_INPUTS, {2, 1}));
+    CHECK(unit.output == ack && component.expected_reply_ == 0);
+    poll(CMD_GET_ANALOG_VALUES);
+    receive(frame(RES_GET_ANALOG_VALUES, std::vector<uint8_t>(19, 7)));
+    CHECK(unit.output == ack && component.expected_reply_ == 0);
+    CHECK(component.last_valid_response_ == last_normal_reply);
+
+    component.update_counter_ = 3;
+    poll(CMD_GET_VENTILATION_LEVEL);
+    receive(frame(RES_GET_VENTILATION_LEVEL, {15, 33, 50, 15, 30, 50, 100, 100, 2, 1, 70, 70, 0xAB, 0xCD}));
+    CHECK(unit.output == ack && component.fan_mode == climate::CLIMATE_FAN_LOW);
+  }
+}
 
 // Display proxy: the unit is on uart, the ComfoSense display on display.
 inline void run_proxy_tests()
@@ -830,6 +929,7 @@ inline void run_protocol_tests()
   }
   run_decoder_tests();
   run_proxy_tests();
+  run_rf_diagnostics_tests();
   run_control_tests();
   std::puts("ComfoAir protocol and decoder tests passed");
 }

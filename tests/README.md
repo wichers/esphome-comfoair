@@ -59,6 +59,10 @@ fan edits before/after a complete baseline with only one number exposed,
 device-confirmed unit size, communication timeout/recovery, and motor-current-only
 polling. Invalid numeric commands are rejected before encoding.
 
+RF diagnostics tests verify YAML opt-in and exercise direct and proxied UARTs.
+They check the default poll cycle, read-only probes, recovery from an ACK-only
+or malformed reply, and normal ventilation decoding after diagnostics.
+
 The host harness targets ESPHome 2026.10.0's UART C++ API. Configuration and
 firmware CI separately target 2026.8.1 and 2026.10.0, covering ESP32-S3/ESP-IDF,
 ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal configuration.

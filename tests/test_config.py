@@ -73,6 +73,20 @@ class ConfigTests(unittest.TestCase):
         result, generated = self.run_config(generate=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertNotIn("set_size_select", generated)
+        self.assertNotIn("set_rf_diagnostics", generated)
+
+    def test_rf_diagnostics(self):
+        """RF diagnostics is a boolean that must be explicitly enabled."""
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                result, generated = self.run_config(
+                    entities={"rf_diagnostics": enabled}, generate=True
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual("set_rf_diagnostics(true)" in generated, enabled)
+        result, _ = self.run_config(entities={"rf_diagnostics": "invalid"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rf_diagnostics", result.stdout + result.stderr)
 
     def test_climate_name(self):
         """ESPHome's entity registration names the climate; no custom setter remains."""
