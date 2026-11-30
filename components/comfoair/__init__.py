@@ -1,4 +1,4 @@
-""" Creates module ComfoAir """
+"""Creates module ComfoAir"""
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -61,6 +61,7 @@ CONF_PROXY_UART_ID = "proxy_uart"
 CONF_CONNECTED = "connected"
 CONF_RESPONSE_AGE = "response_age"
 CONF_COMMUNICATION_TIMEOUT = "communication_timeout"
+CONF_CLIMATE_TEMPERATURE_SOURCE = "climate_temperature_source"
 
 UNIT_WEEK = "w"
 
@@ -228,7 +229,6 @@ helper_comfoair = {
         CONF_SUPPLY_FAN_ACTIVE,
         CONF_FROST_PROTECTION_ACTIVE,
         CONF_FILTER_STATUS_FULL,
-
         CONF_P10_ACTIVE,
         CONF_P11_ACTIVE,
         CONF_P12_ACTIVE,
@@ -280,6 +280,7 @@ helper_comfoair = {
 ComfoAirSizeSelect = comfoair_ns.class_(  # pylint: disable=invalid-name
     "ComfoAirSizeSelect", select.Select
 )
+
 
 def _measurement_schema(*, device_class=DEVICE_CLASS_EMPTY, accuracy_decimals=0, **kwargs):
     """Keep measurement defaults consistent without changing entity metadata."""
@@ -337,17 +338,22 @@ def _validate_fan_limits(config):
 
 def _fan_level_schema():
     """Device readings initialize fan levels; YAML must not override calibration."""
-    return cv.All(number.number_schema(
-        ComfoAirNumber,
-        unit_of_measurement=UNIT_PERCENT,
-        icon=ICON_FAN,
-        entity_category=ENTITY_CATEGORY_CONFIG,
-    ).extend({
-        cv.Optional(CONF_MIN_VALUE, default=15): cv.int_range(min=15, max=95),
-        cv.Optional(CONF_MAX_VALUE, default=95): cv.int_range(min=15, max=95),
-        cv.Optional(CONF_STEP, default=1): cv.int_range(min=1, max=80),
-        cv.Optional(CONF_DISABLED_BY_DEFAULT, default=True): cv.boolean,
-    }), _validate_fan_limits)
+    return cv.All(
+        number.number_schema(
+            ComfoAirNumber,
+            unit_of_measurement=UNIT_PERCENT,
+            icon=ICON_FAN,
+            entity_category=ENTITY_CATEGORY_CONFIG,
+        ).extend(
+            {
+                cv.Optional(CONF_MIN_VALUE, default=15): cv.int_range(min=15, max=95),
+                cv.Optional(CONF_MAX_VALUE, default=95): cv.int_range(min=15, max=95),
+                cv.Optional(CONF_STEP, default=1): cv.int_range(min=1, max=80),
+                cv.Optional(CONF_DISABLED_BY_DEFAULT, default=True): cv.boolean,
+            }
+        ),
+        _validate_fan_limits,
+    )
 
 
 comfoair_sensors_schemas = cv.Schema(
@@ -380,7 +386,6 @@ comfoair_sensors_schemas = cv.Schema(
             ComfoAirSizeSelect,
             entity_category=ENTITY_CATEGORY_CONFIG,
         ).extend({cv.Optional(CONF_DISABLED_BY_DEFAULT, default=True): cv.boolean}),
-
         # Fan speeds in % and RPM. Home Assistant's speed class is for m/s or km/h.
         cv.Optional(CONF_INTAKE_FAN_SPEED): _measurement_schema(
             unit_of_measurement=UNIT_PERCENT,
@@ -465,7 +470,6 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_MOTOR_CURRENT_PREHEATING): _measurement_schema(
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
-
         cv.Optional(CONF_PREHEATING_HOURS): _hours_counter_schema(),
         cv.Optional(CONF_LEVEL0_HOURS): _hours_counter_schema(),
         cv.Optional(CONF_LEVEL1_HOURS): _hours_counter_schema(),
@@ -474,12 +478,10 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_FROST_PROTECTION_HOURS): _hours_counter_schema(),
         cv.Optional(CONF_FROST_PROTECTION_MINUTES): _minutes_schema(),
         cv.Optional(CONF_FILTER_HOURS): _hours_counter_schema(icon=ICON_AIR_FILTER),
-
         cv.Optional(CONF_BYPASS_VALVE): _measurement_schema(
             unit_of_measurement=UNIT_PERCENT,
             icon=ICON_VALVE,
         ),
-
         cv.Optional(CONF_BATHROOM_SWITCH_ON_DELAY_MINUTES): _minutes_schema(),
         cv.Optional(CONF_BATHROOM_SWITCH_OFF_DELAY_MINUTES): _minutes_schema(),
         cv.Optional(CONF_L1_SWITCH_OFF_DELAY_MINUTES): _minutes_schema(),
@@ -492,7 +494,6 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_RF_HIGH_TIME_SHORT_MINUTES): _minutes_schema(),
         cv.Optional(CONF_RF_HIGH_TIME_LONG_MINUTES): _minutes_schema(),
         cv.Optional(CONF_EXTRACTOR_HOOD_SWITCH_OFF_DELAY_MINUTES): _minutes_schema(),
-
         cv.Optional(CONF_FROST_PROTECTION_ACTIVE): binary_sensor.binary_sensor_schema(
             device_class=DEVICE_CLASS_COLD,
         ),
@@ -526,7 +527,6 @@ comfoair_sensors_schemas = cv.Schema(
             device_class=DEVICE_CLASS_RUNNING,
             icon=ICON_FAN,
         ),
-
         cv.Optional(CONF_P10_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P11_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P12_ACTIVE): _parameter_active_schema(),
@@ -545,7 +545,6 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_P95_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P96_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P97_ACTIVE): _parameter_active_schema(),
-
         cv.Optional(CONF_RETURN_AIR_LEVEL_ABSENT): _fan_level_schema(),
         cv.Optional(CONF_RETURN_AIR_LEVEL_LOW): _fan_level_schema(),
         cv.Optional(CONF_RETURN_AIR_LEVEL_MEDIUM): _fan_level_schema(),
@@ -573,9 +572,13 @@ comfoair_sensors_schemas = cv.Schema(
 )
 
 CONFIG_SCHEMA = (
-    climate.climate_schema(ComfoAirComponent, icon="mdi:hvac").extend(
+    climate.climate_schema(ComfoAirComponent, icon="mdi:hvac")
+    .extend(
         {
             cv.Optional(CONF_PROXY_UART_ID): cv.use_id(uart.UARTComponent),
+            cv.Optional(CONF_CLIMATE_TEMPERATURE_SOURCE, default="return_air"): cv.one_of(
+                "return_air", "supply_air"
+            ),
             cv.Optional(
                 CONF_COMMUNICATION_TIMEOUT, default="90s"
             ): cv.positive_time_period_milliseconds,
@@ -621,6 +624,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)
     await climate.register_climate(var, config)
+    cg.add(var.set_climate_use_supply_air(config[CONF_CLIMATE_TEMPERATURE_SOURCE] == "supply_air"))
     cg.add(var.set_communication_timeout(config[CONF_COMMUNICATION_TIMEOUT].total_milliseconds))
     paren = await cg.get_variable(config[CONF_UART_ID])
     cg.add(var.set_uart_component(paren))
@@ -646,7 +650,7 @@ async def to_code(config):
                     min_value=config[v][CONF_MIN_VALUE],
                     max_value=config[v][CONF_MAX_VALUE],
                     step=config[v][CONF_STEP],
-                    )
+                )
             elif k == "button":
                 sens = await button.new_button(config[v])
             if sens is not None:

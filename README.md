@@ -231,6 +231,10 @@ comfoair:
 
 The sensor defined here is a full list of sensors - if you remove a sensor from the yaml definition it will not be monitored.
 
+The climate entity displays return-air temperature (T3) by default. Set
+`climate_temperature_source: supply_air` under `comfoair` to display supply-air
+temperature (T2) instead. See [controls](doc/controls.md) for details.
+
 The climate fan mode **Quiet** selects **Absent**. Fans can still run at their
 configured absent percentages. The climate mode is always **Fan only**, because
 the unit never stops ventilating. Versions up to 1.0.0 showed Absent as fan mode

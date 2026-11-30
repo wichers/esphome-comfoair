@@ -5,6 +5,11 @@ component changes; ESPHome itself has a separate version.
 
 ## [Unreleased]
 
+### Added
+
+- Optional `climate_temperature_source` to display supply-air temperature (T2)
+  on the climate entity. Return-air temperature (T3) remains the default (#108).
+
 ## [1.1.0]
 
 ### Added

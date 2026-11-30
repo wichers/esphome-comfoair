@@ -414,6 +414,7 @@ public:
   void set_level(int level) { set_level_(level); }
   void set_comfort_temperature(float temperature) { set_comfort_temperature_(temperature); }
   void set_communication_timeout(uint32_t timeout) { this->communication_timeout_ = timeout; }
+  void set_climate_use_supply_air(bool value) { this->climate_use_supply_air_ = value; }
   void set_connected(binary_sensor::BinarySensor *value) { this->connected = value; }
   void set_response_age(sensor::Sensor *value) { this->response_age = value; }
 
@@ -1087,12 +1088,10 @@ protected:
       {
         supply_air_temperature->publish_state((float)msg_data[2] / 2.0f - 20.0f);
       }
-      // T3 / exhaust air
-      if (msg_data[5] & 0x04)
+      // T3 / return air
+      if (return_air_temperature != nullptr && msg_data[5] & 0x04)
       {
-        current_temperature = (float)msg_data[3] / 2.0f - 20.0f;
-        if (return_air_temperature != nullptr)
-          return_air_temperature->publish_state(current_temperature);
+        return_air_temperature->publish_state((float)msg_data[3] / 2.0f - 20.0f);
       }
       // T4 / continued air
       if (exhaust_air_temperature != nullptr && msg_data[5] & 0x08)
@@ -1114,6 +1113,9 @@ protected:
       {
         kitchen_hood_temperature->publish_state((float)msg_data[8] / 2.0f - 20.0f);
       }
+      const uint8_t source = this->climate_use_supply_air_ ? 2 : 3;
+      const uint8_t presence_bit = this->climate_use_supply_air_ ? 0x02 : 0x04;
+      current_temperature = (msg_data[5] & presence_bit) ? (float)msg_data[source] / 2.0f - 20.0f : NAN;
       publish_state();
       break;
     }
@@ -1921,6 +1923,7 @@ protected:
   bool firmware_version_received_{false};
   bool connector_board_version_received_{false};
   uint32_t communication_timeout_{90000};
+  bool climate_use_supply_air_{false};
   bool has_valid_response_{false};
   bool communication_timed_out_{false};
   uint8_t status_payload_[8]{0};
