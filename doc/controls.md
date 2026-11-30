@@ -6,6 +6,15 @@ next available two-second poll slot. Rejected, expired, or ignored commands do
 not change the displayed device state. Filter/error resets are not retried
 automatically.
 
+Set `climate_temperature_source: supply_air` under `comfoair` to display the
+supply-air temperature (T2, air entering the house) as the climate entity's
+current temperature. The default, `return_air`, displays return-air temperature
+(T3, air extracted from the house), a closer estimate of indoor temperature.
+Neither option requires the corresponding standalone sensor. If the unit marks
+the selected reading as absent, the current temperature is unknown; it does not
+fall back to the other reading. The target remains the unit's comfort setpoint
+for bypass and heat recovery, not a supply-air heating setpoint.
+
 Climate fan **Quiet** means the unit's **Absent** ventilation level. Fans may
 continue running at the configured absent percentages, so the climate mode stays
 **Fan only**. Fan mode **Off**, used for Absent up to version 1.0.0, is still

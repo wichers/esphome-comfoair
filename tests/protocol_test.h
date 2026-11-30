@@ -440,8 +440,8 @@ inline void run_decoder_tests()
   auto legacy_off = component.make_call();
   legacy_off.set_fan_mode(climate::CLIMATE_FAN_OFF);
   component.control(legacy_off);
-  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, 1,
-                                             uint8_t(0xAD + CMD_SET_LEVEL + 1 + 1), 7, 0x0F}));
+  CHECK(uart.output ==
+        std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, 1, uint8_t(0xAD + CMD_SET_LEVEL + 1 + 1), 7, 0x0F}));
   uart.output.clear();
   auto call = component.make_call();
   call.set_target_temperature(21.5f);
@@ -634,17 +634,28 @@ inline void run_control_tests()
   // One captured reference keeps the callback in inline storage (no leak).
   struct
   {
-    bool saw_current_temperature{false};
+    float current_temperature{NAN};
     climate::ClimateMode mode{climate::CLIMATE_MODE_OFF};
   } published;
-  component.add_on_state_callback([&published](climate::Climate &state)
-                                  {
-                                    published.saw_current_temperature = state.current_temperature == 22;
-                                    published.mode = state.mode;
-                                  });
+  component.add_on_state_callback(
+      [&published](climate::Climate &state)
+      {
+        published.current_temperature = state.current_temperature;
+        published.mode = state.mode;
+      });
   decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x04, 88, 90, 92});
-  CHECK(component.current_temperature == 22 && published.saw_current_temperature);
+  CHECK(component.current_temperature == 22 && published.current_temperature == 22);
   CHECK(published.mode == climate::CLIMATE_MODE_FAN_ONLY);
+  decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x02, 88, 90, 92});
+  CHECK(std::isnan(published.current_temperature));
+
+  component.set_climate_use_supply_air(true);
+  decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x06, 88, 90, 92});
+  CHECK(published.current_temperature == 11 && component.target_temperature == 21);
+  decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x04, 88, 90, 92});
+  CHECK(std::isnan(published.current_temperature) && component.target_temperature == 21);
+  decode(RES_GET_TEMPERATURES, {82, 42, 64, 84, 86, 0x02, 88, 90, 92});
+  CHECK(published.current_temperature == 12);
   component.set_comfort_temperature(NAN);
   CHECK(uart.output.empty());
 
@@ -689,17 +700,17 @@ inline void run_control_tests()
   uart.output.clear();
   size_select.make_call().set_option("Large").perform();
   CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_STATUS, 8, 1, 1, 1, 1, 0x47, 0, 0, 0,
-                                             uint8_t(0xAD + CMD_SET_STATUS + 8 + 1 + 1 + 1 + 1 + 0x47), 7,
-                                             0x0F}));
+                                             uint8_t(0xAD + CMD_SET_STATUS + 8 + 1 + 1 + 1 + 1 + 0x47), 7, 0x0F}));
   CHECK(size_select.active_index().value_or(9) == 1); // shown as changed only after readback
   uart.output.clear();
   size_select.make_call().set_option("Medium").perform();
   CHECK(uart.output.empty());
 
   // Silence invalidates live numeric data and blocks installer writes.
-  sensor::Sensor temperature, age;
+  sensor::Sensor temperature, supply, age;
   binary_sensor::BinarySensor connected;
   component.return_air_temperature = &temperature;
+  component.supply_air_temperature = &supply;
   component.set_response_age(&age);
   component.set_connected(&connected);
   temperature.publish_state(22);
@@ -716,10 +727,11 @@ inline void run_control_tests()
   // Noise or a short response cannot turn connectivity back on.
   uint8_t short_response[] = {0, RES_GET_STATUS, 0};
   CHECK(!component.parseRxMessage_(short_response));
-  decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x04, 88, 90, 92});
+  decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x06, 88, 90, 92});
   component.last_health_check_ = millis() - 1000;
   component.check_communication_();
-  CHECK(connected.state && component.current_temperature == 22);
+  CHECK(connected.state && component.current_temperature == 11);
+  CHECK(temperature.state == 22 && supply.state == 11);
 
   // A motor-current sensor alone must request its source response.
   TestUART motor_uart;

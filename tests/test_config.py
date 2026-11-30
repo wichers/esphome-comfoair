@@ -23,8 +23,7 @@ class ConfigTests(unittest.TestCase):
 
         None values in proxy remove keys. The key "use" sets proxy_uart directly.
         """
-        proxy_uart = {"id": "uart_proxy", "tx_pin": "GPIO17", "rx_pin": "GPIO18",
-                      "baud_rate": 9600}
+        proxy_uart = {"id": "uart_proxy", "tx_pin": "GPIO17", "rx_pin": "GPIO18", "baud_rate": 9600}
         for key, value in proxy.items():
             if key == "use":
                 continue
@@ -82,9 +81,9 @@ class ConfigTests(unittest.TestCase):
         # Preserve the entity name and object ID across ESPHome versions.
         self.assertRegex(
             generated,
-            r'App\.register_climate\(comfoair_id, '
+            r"App\.register_climate\(comfoair_id, "
             r'(?:"ComfoAir"|ESPHOME_PSTR\("ComfoAir"\)), '
-            r'1682560679,'
+            r"1682560679,",
         )
         self.assertNotIn("set_name(", generated)
 
@@ -92,22 +91,35 @@ class ConfigTests(unittest.TestCase):
         result, _ = self.run_config(remove=("name",))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_climate_temperature_source(self):
+        """Only return and supply air are accepted, with return air as the default."""
+        for entities, expected in (
+            ({}, "false"),
+            ({"climate_temperature_source": "return_air"}, "false"),
+            ({"climate_temperature_source": "supply_air"}, "true"),
+        ):
+            with self.subTest(entities=entities):
+                result, generated = self.run_config(entities=entities, generate=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"set_climate_use_supply_air({expected})", generated)
+                self.assertNotIn("set_supply_air_temperature(", generated)
+                self.assertNotIn("set_return_air_temperature(", generated)
+
+        result, _ = self.run_config(entities={"climate_temperature_source": "outside_air"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("climate_temperature_source", result.stdout + result.stderr)
+
     def test_explicit_size_select(self):
         """Existing named and ID-only selects still generate code."""
         for select in ({"name": "Unit size"}, {"id": "unit_size"}):
             with self.subTest(select=select):
-                result, generated = self.run_config(entities={"size_select": select},
-                                                    generate=True)
+                result, generated = self.run_config(entities={"size_select": select}, generate=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("set_size_select", generated)
 
     def test_all_entities(self):
         """Every supported entity must validate and keep its codegen setter."""
-        entities = {
-            key: {"name": key}
-            for keys in helper_comfoair.values()
-            for key in keys
-        }
+        entities = {key: {"name": key} for keys in helper_comfoair.values() for key in keys}
         result, generated = self.run_config(entities=entities, generate=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for key in entities:
@@ -116,8 +128,13 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         validated = yaml.safe_load(result.stdout)["comfoair"]
         counters = {
-            "level0_hours", "level1_hours", "level2_hours", "level3_hours",
-            "bypass_open_hours", "preheating_hours", "frost_protection_hours",
+            "level0_hours",
+            "level1_hours",
+            "level2_hours",
+            "level3_hours",
+            "bypass_open_hours",
+            "preheating_hours",
+            "frost_protection_hours",
             "filter_hours",
         }
         for key in helper_comfoair["sensor"]:
@@ -144,8 +161,16 @@ class ConfigTests(unittest.TestCase):
         for key in counters:
             self.assertEqual(validated[key]["unit_of_measurement"], "h")
         # Entities without a device class icon get an mdi icon by default.
-        for key in ("intake_fan_speed", "bypass_valve", "filter_status", "error_status",
-                    "summer_mode", "p10_active", "bypass_present", "filter_warning_weeks"):
+        for key in (
+            "intake_fan_speed",
+            "bypass_valve",
+            "filter_status",
+            "error_status",
+            "summer_mode",
+            "p10_active",
+            "bypass_present",
+            "filter_warning_weeks",
+        ):
             with self.subTest(icon=key):
                 self.assertTrue(validated[key].get("icon", "").startswith("mdi:"))
         self.assertEqual(validated["icon"], "mdi:hvac")
@@ -160,11 +185,18 @@ class ConfigTests(unittest.TestCase):
         # Home Assistant has no device class for these values. A wrong class
         # gives a warning and, for volume, a unit conversion.
         units = {
-            "intake_fan_speed": "%", "exhaust_fan_speed": "%",
-            "intake_fan_speed_rpm": "RPM", "exhaust_fan_speed_rpm": "RPM",
-            "return_air_level": "%", "supply_air_level": "%", "bypass_valve": "%",
-            "bypass_factor": None, "bypass_step": None, "bypass_correction": None,
-            "motor_current_bypass": None, "motor_current_preheating": None,
+            "intake_fan_speed": "%",
+            "exhaust_fan_speed": "%",
+            "intake_fan_speed_rpm": "RPM",
+            "exhaust_fan_speed_rpm": "RPM",
+            "return_air_level": "%",
+            "supply_air_level": "%",
+            "bypass_valve": "%",
+            "bypass_factor": None,
+            "bypass_step": None,
+            "bypass_correction": None,
+            "motor_current_bypass": None,
+            "motor_current_preheating": None,
             "filter_warning_weeks": "w",
         }
         for key, unit in units.items():
@@ -174,8 +206,13 @@ class ConfigTests(unittest.TestCase):
 
     def test_fan_limits(self):
         """Reject unsupported limits and the formerly ignored initial_value."""
-        for options in ({"min_value": 0}, {"max_value": 100}, {"step": 0.5},
-                        {"min_value": 70, "max_value": 35}, {"initial_value": 50}):
+        for options in (
+            {"min_value": 0},
+            {"max_value": 100},
+            {"step": 0.5},
+            {"min_value": 70, "max_value": 35},
+            {"initial_value": 50},
+        ):
             with self.subTest(options=options):
                 result, _ = self.run_config(
                     entities={"return_air_level_low": {"name": "Low", **options}}
