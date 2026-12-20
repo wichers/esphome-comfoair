@@ -58,8 +58,10 @@ long-term stability. Those limits must remain explicit in release notes.
 ## CC Ease on ComfoAir 350 Lux (not yet verified)
 
 `sh tests/lab.sh ccease` models two possible replies to the panel's `0x35`
-request. Both valid synthetic frames reach the panel. `0x36` releases the
-proxy transaction immediately, so the panel ACK is forwarded on receipt.
+request. Both codes reach the panel in these synthetic cases, including
+`0x3C` with ten display-like payload bytes and an escaped `0x07`. `0x36`
+releases the proxy transaction immediately, so the panel ACK is forwarded on
+receipt.
 `0x3C` does not match the current expected code; the panel ACK is forwarded
 when the transaction times out and the proxy drains its pending ACK. A
 subsequent read-only fan-status request is forwarded in both cases. This

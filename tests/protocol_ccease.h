@@ -2,7 +2,7 @@
 
 #include "protocol_test.h"
 
-inline void check_ccease_reply(uint8_t code, bool immediate_ack)
+inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate_ack)
 {
   TestUART unit, display;
   TestComfoAir component;
@@ -14,14 +14,13 @@ inline void check_ccease_reply(uint8_t code, bool immediate_ack)
   // Synthetic 0x35 request using the fields in registers.h: Monday, 14:07,
   // 20 °C, v1.2. The minute 0x07 is escaped on the wire.
   const std::vector<uint8_t> request{0x07, 0xF0, 0, 0x35, 5, 2, 14, 7, 7, 80, 0x12, 0x60, 7, 0x0F};
-  // Identical empty synthetic replies isolate command matching. No payload or
-  // pairing is claimed for a real CC Ease panel.
-  const std::vector<uint8_t> reply{7, 0xF0, 0, code, 0, uint8_t(0xAD + code), 7, 0x0F};
-  auto expect = [code](bool condition, const char *description)
+  const unsigned code = reply[3];
+  const unsigned payload_size = reply[4];
+  auto expect = [code, payload_size](bool condition, const char *description)
   {
     if (!condition)
     {
-      std::fprintf(stderr, "FAIL synthetic 0x35 -> 0x%02X: %s\n", static_cast<unsigned>(code), description);
+      std::fprintf(stderr, "FAIL synthetic 0x35 -> 0x%02X (%u payload bytes): %s\n", code, payload_size, description);
       std::abort();
     }
   };
@@ -64,12 +63,19 @@ inline void check_ccease_reply(uint8_t code, bool immediate_ack)
   receive(display, fan_poll);
   expect(unit.output == fan_poll && display.output.empty() && component.bus_owner_ == proxy,
          "next fan-status read not forwarded cleanly");
-  std::printf("PASS synthetic 0x35 -> 0x%02X: reply forwarded; panel ACK %s; next fan read forwarded; no extra TX\n",
-              static_cast<unsigned>(code), immediate_ack ? "immediate" : "forwarded after simulated timeout/drain");
+  std::printf("PASS synthetic 0x35 -> 0x%02X (%u payload bytes): reply forwarded; panel ACK %s; "
+              "next fan read forwarded; no extra TX\n",
+              code, payload_size, immediate_ack ? "immediate" : "forwarded after simulated timeout/drain");
 }
 
 inline void run_ccease_characterization()
 {
-  check_ccease_reply(0x36, true);  // Current command + 1 convention.
-  check_ccease_reply(0x3C, false); // Candidate listed in registers.h (unverified on hardware).
+  // Same empty payload: isolate command matching without assuming a real payload.
+  check_ccease_reply({7, 0xF0, 0, 0x36, 0, 0xE3, 7, 0x0F}, true);
+  check_ccease_reply({7, 0xF0, 0, 0x3C, 0, 0xE9, 7, 0x0F}, false);
+  // Ten synthetic display bytes based on CMD_SET_DISPLAY's field layout in
+  // registers.h. Length excludes the second 0x07 inserted on the wire. This
+  // exercises payload forwarding, not a confirmed 0x35/0x3C hardware pairing.
+  check_ccease_reply({7, 0xF0, 0, 0x3C, 10, 0x84, 0x08, 0x80, 7, 7, 0, 0x3F, 0x06, 0x5B, 0x4F, 0x20, 0x15, 7, 0x0F},
+                     false);
 }

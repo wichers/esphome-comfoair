@@ -39,8 +39,9 @@ and then either reply code `0x36` (the proxy's current expectation) or `0x3C`
 that the panel's ACK goes back immediately for `0x36` or after a simulated
 500 ms transaction timeout for `0x3C`, and that a subsequent fan-status read
 is forwarded without an extra ACK or control write. It exits nonzero if those
-observations change. Both replies are synthetic and use the same empty
-payload to isolate reply-code matching. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
+observations change. The two empty synthetic replies isolate reply-code
+matching; a third case checks exact forwarding of ten display-like bytes,
+including an escaped `0x07`, in a synthetic `0x3C` frame. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
 for what would confirm the exchange on a real unit.
 
 The Python tests invoke the real ESPHome CLI in temporary directories. They
