@@ -5,6 +5,12 @@ component changes; ESPHome itself has a separate version.
 
 ## [Unreleased]
 
+### Added
+
+- Optional `component_version` diagnostic text sensor reports the compiled
+  component version. The [Home Assistant update guide](doc/update-notifications.md)
+  shows how to compare it with GitHub releases without installing updates.
+
 ## [1.2.0]
 
 ### Added

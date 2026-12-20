@@ -20,6 +20,8 @@ comfoair:
   id: comfoair_id
   name: ComfoAir
   uart_id: uart_bus
+  component_version:
+    name: ComfoAir Component Version
   size_select:
     name: Unit size
   outside_air_temperature:

@@ -264,6 +264,12 @@ the formerly ignored `initial_value` option is no longer accepted.
 For visualization:
 Checkout https://github.com/wichers/lovelace-comfoair and follow the instructions.
 
+## Home Assistant release notifications
+
+[Set up an update indicator](doc/update-notifications.md) for new GitHub releases
+of this component. It does not install firmware; v1.2.0 users can use a manual
+version helper without reflashing.
+
 ## ESPHome compatibility and development
 
 The [CI workflow](.github/workflows/esphome.yml) tests configurations and builds

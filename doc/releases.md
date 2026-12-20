@@ -11,7 +11,8 @@ metadata. For untagged development builds also record the Git commit.
 
 ## Prepare and publish
 
-1. Make a focused PR updating `VERSION`, the component version in `dump_config`,
+1. Make a focused PR updating `VERSION`, `COMFOAIR_COMPONENT_VERSION` in
+   `components/comfoair/comfoair.h` (used by the boot log and version sensor),
    every example's project version and source `ref`, `CHANGELOG.md`,
    `RELEASE_NOTES.md`. Run
    `python .github/scripts/check_release.py 1.2.0` with the actual version.
