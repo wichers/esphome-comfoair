@@ -27,8 +27,8 @@ cover configuration and earlier migrations.
 ## Validation and limits
 
 Release CI validates configurations and builds ESP32-S3 (ESP-IDF), ESP32
-(ESP-IDF and Arduino), ESP8266 and a minimal fixture against ESPHome 2026.8.1,
-2026.10.0 and 2026.11.0. The native regression suite targets 2026.10.0 and uses
+(ESP-IDF and Arduino), ESP8266 and a minimal fixture against ESPHome 2026.10.0,
+2026.11.0 and 2026.12.1. The native regression suite targets 2026.12.1 and uses
 fake UARTs and a deterministic clock to check framing, decoders, proxy timing
 and control readback under address and undefined-behavior sanitizers.
 

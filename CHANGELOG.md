@@ -28,7 +28,9 @@ component changes; ESPHome itself has a separate version.
 
 ### Validation
 
-- Configuration and firmware CI covers ESPHome 2026.8.1, 2026.10.0 and 2026.11.0.
+- Configuration and firmware CI covers ESPHome 2026.10.0, 2026.11.0 and
+  2026.12.1. The native protocol suite and the development environment use
+  2026.12.1.
 - CC Ease reply and ACK timing are characterized with synthetic traffic in
   the lab only. There is no change to proxy reply matching or new hardware
   verification for this release.

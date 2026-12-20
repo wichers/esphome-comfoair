@@ -267,11 +267,12 @@ Checkout https://github.com/wichers/lovelace-comfoair and follow the instruction
 ## ESPHome compatibility and development
 
 The [CI workflow](.github/workflows/esphome.yml) tests configurations and builds
-firmware on ESPHome **2026.8.1**, **2026.10.0** and **2026.11.0**. Each version
+firmware on ESPHome **2026.10.0**, **2026.11.0** and **2026.12.1**. Each version
 builds five fixtures: ESP32-S3 (ESP-IDF), ESP32 (ESP-IDF), ESP32 (Arduino),
 ESP8266, and a minimal configuration. The native protocol harness runs on
-**2026.10.0** only. The separate weekly latest-stable check runs the configuration
-suite and builds only the ESP32-S3 fixture, not the full matrix. These are
+**2026.12.1**. The separate weekly latest-stable check runs the configuration
+suite and builds only the ESP32-S3 fixture, not the full matrix. The matrix
+shows what CI tests; it does not set a minimum ESPHome version. These are
 software checks, not tests of a physical ventilation unit.
 
 The component requires a dedicated bidirectional UART at **9600 baud, 8 data
