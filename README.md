@@ -37,7 +37,7 @@ native API disabled. Copy `secrets.example.yaml` to `secrets.yaml` and replace
 every placeholder with installation-specific values. Generate an API encryption
 key with `openssl rand -base64 32` when using the native API examples.
 
-Installation examples target **v1.2.0**. Use them after that release is published;
+Installation examples target **v1.2.1**. Use them after that release is published;
 for development use a local component source as shown in `tests/`. A tag selects
 component source, not a universal firmware image: board, pins, flash/PSRAM and
 credentials must match your hardware.
@@ -49,7 +49,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/wichers/esphome-comfoair
-      ref: v1.2.0
+      ref: v1.2.1
     refresh: never
     components: [comfoair]
 ```
@@ -267,8 +267,8 @@ Checkout https://github.com/wichers/lovelace-comfoair and follow the instruction
 ## Home Assistant release notifications
 
 [Set up an update indicator](doc/update-notifications.md) for new GitHub releases
-of this component. It does not install firmware; v1.2.0 users can use a manual
-version helper without reflashing.
+of this component. It does not install firmware. The optional version sensor
+requires v1.2.1 or later; earlier versions can use a manual helper without reflashing.
 
 ## ESPHome compatibility and development
 

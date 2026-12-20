@@ -16,8 +16,7 @@ actually flashed, and use its entity ID (for example,
 check `Component version` in the boot log. Update the helper only after flashing
 and verifying a different version.
 
-**On a future release or an explicitly chosen commit that includes
-`component_version`?** Add this under your existing `comfoair:` in the ESPHome
+**On v1.2.1 or later?** Add this under your existing `comfoair:` in the ESPHome
 YAML, then rebuild and flash manually:
 
 ```yaml
@@ -31,15 +30,15 @@ In Home Assistant, find that diagnostic text sensor on the ESPHome device and
 use its actual entity ID as `installed_entity` below. It reports the ComfoAir
 component version declared at compile time, not the ESPHome version, a Git
 commit, or the ventilation unit's firmware version. An untagged build can
-report `1.2.0` and still contain changes not in `v1.2.0`. Record the commit
-separately when testing unreleased code.
+report the same version as a published tag but contain different code. Record
+the commit separately when testing unreleased code.
 
 ## 2. Add the GitHub release sensor
 
 Set up Home Assistant's [GitHub integration](https://www.home-assistant.io/integrations/github/)
 and add `wichers/esphome-comfoair` as a repository to monitor. Find its
 **Latest release** sensor and check that it has a `tag` attribute, for example
-`v1.2.0`. Use its actual entity ID as `release_entity` below. The sensor state
+`v1.2.1`. Use its actual entity ID as `release_entity` below. The sensor state
 is a release title, not a version; do not use **Latest tag** as the source.
 
 ## 3. Add a notification-only update entity

@@ -5,6 +5,8 @@ component changes; ESPHome itself has a separate version.
 
 ## [Unreleased]
 
+## [1.2.1]
+
 ### Added
 
 - Optional `component_version` diagnostic text sensor reports the compiled

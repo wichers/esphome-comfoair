@@ -15,7 +15,7 @@ metadata. For untagged development builds also record the Git commit.
    `components/comfoair/comfoair.h` (used by the boot log and version sensor),
    every example's project version and source `ref`, `CHANGELOG.md`,
    `RELEASE_NOTES.md`. Run
-   `python .github/scripts/check_release.py 1.2.0` with the actual version.
+   `python .github/scripts/check_release.py 1.2.1` with the actual version.
 2. Require all ESPHome workflow jobs to pass, review migration notes and merge
    the release's fixes. A repository administrator should configure a branch
    rule requiring these checks and PR review; this cannot be configured by a
@@ -53,7 +53,7 @@ prepare a new version on the latest master; published tags are never moved.
 
 ## Installation and rollback
 
-Normal installations use the published tag (e.g. `source.ref: v1.2.0`) with
+Normal installations use the published tag (e.g. `source.ref: v1.2.1`) with
 `refresh: never`, replacing the version only when deliberately upgrading.
 Development uses a local source or an explicitly chosen branch. Source changes
 do not upload firmware by themselves. To roll back, select the previous

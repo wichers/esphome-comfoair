@@ -3,7 +3,7 @@ esp8266:
 esphome:
   project:
     name: wichers.comfoair
-    version: "1.2.0"
+    version: "1.2.1"
   name: comfoair
   # includes:
   #   - comfoair.h
@@ -12,7 +12,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/wichers/esphome-comfoair
-      ref: v1.2.0
+      ref: v1.2.1
     refresh: never
     components: [comfoair]
 
