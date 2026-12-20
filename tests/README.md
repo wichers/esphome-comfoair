@@ -14,6 +14,7 @@ sh tests/lab.sh config       # Python tests and 5 YAML fixtures only
 sh tests/lab.sh native       # native fake-UART suite only
 sh tests/lab.sh compile esp32-s3  # compile a firmware image, never upload
 sh tests/lab.sh diagnose     # intentionally fails while known regressions remain
+sh tests/lab.sh ccease       # characterize the CC Ease reply and ACK path with fake UARTs
 ```
 
 The compile targets are `esp32-s3` (default), `esp32`, `esp32-arduino`,
@@ -31,6 +32,16 @@ The opt-in diagnostics exercise the production component using a fake UART:
 
 The diagnostics print each outcome and exit nonzero if any case fails. They
 are separate from `check`, not silent expected failures.
+
+The `ccease` mode models a panel sending `0x35`, an intermediate unit ACK,
+and then either reply code `0x36` (the proxy's current expectation) or `0x3C`
+(the candidate in `registers.h`). It verifies that the reply reaches the panel,
+that the panel's ACK goes back immediately for `0x36` or after a simulated
+500 ms transaction timeout for `0x3C`, and that a subsequent fan-status read
+is forwarded without an extra ACK or control write. It exits nonzero if those
+observations change. Both replies are synthetic and use the same empty
+payload to isolate reply-code matching. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
+for what would confirm the exchange on a real unit.
 
 The Python tests invoke the real ESPHome CLI in temporary directories. They
 cover issue #97 (no implicit size select), explicit name/ID-only selects,

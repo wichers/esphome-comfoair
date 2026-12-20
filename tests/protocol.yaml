@@ -6,12 +6,17 @@ esphome:
   includes:
     - protocol_test.h
     - protocol_diagnostics.h
+    - protocol_ccease.h
   on_boot:
     priority: 800
     then:
       - lambda: |-
           if (std::getenv("COMFOAIR_LAB_DIAGNOSTICS") != nullptr)
             exit(run_protocol_diagnostics());
+          if (std::getenv("COMFOAIR_LAB_CCEASE") != nullptr) {
+            run_ccease_characterization();
+            exit(0);
+          }
           run_protocol_tests();
           exit(0);
 host:

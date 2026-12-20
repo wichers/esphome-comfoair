@@ -54,3 +54,33 @@ The unit firmware remains unknown. This verifies the installed direct-UART
 setup and the enthalpy fix, not a 90-second continuous observation,
 disconnect recovery, installer/reset commands, display-proxy behavior or
 long-term stability. Those limits must remain explicit in release notes.
+
+## CC Ease on ComfoAir 350 Lux (not yet verified)
+
+`sh tests/lab.sh ccease` models two possible replies to the panel's `0x35`
+request. Both valid synthetic frames reach the panel. `0x36` releases the
+proxy transaction immediately, so the panel ACK is forwarded on receipt.
+`0x3C` does not match the current expected code; the panel ACK is forwarded
+when the transaction times out and the proxy drains its pending ACK. A
+subsequent read-only fan-status request is forwarded in both cases. This
+is not evidence that a CA350 Lux actually pairs `0x35` with either reply.
+
+To verify the installed proxy path without sending test commands:
+
+1. Record the CA350 Lux firmware, CC Ease model/firmware, ESPHome version,
+   component commit and wiring (direct or proxy). With fan settings unchanged,
+   observe normal traffic for at least 90 seconds and enough cycles to see
+   the sequence. Do not send control, reset or installer writes, or unplug a
+   running unit just to trigger recovery.
+2. Use a receive-only capture of both UART links on a common timebase. Keep
+   relative timestamps (ms), port and direction for each raw wire frame, from
+   the `0x35` request through any unit ACK, reply and panel ACK. Record the
+   next normal fan-status read/reply (`0x0B`/`0x0C`), fan %/RPM, ventilation
+   level and panel display before and after the exchange. Retain checksums
+   and escaping; redact unrelated identifiers and credentials.
+3. Check that the reply reaches the display and that its ACK and the next
+   fan read get through, with no unsolicited writes. If the panel stalls or
+   fan behavior changes, stop the test and return to the known-good wiring
+   using the manufacturer's shutdown and installation procedure. Verify
+   normal panel display and steady fan readings passively. An absent `0x35`
+   exchange or incomplete capture leaves the reply code and timing unverified.
