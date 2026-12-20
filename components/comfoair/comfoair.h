@@ -41,6 +41,7 @@ static const uint8_t MAX_MESSAGE_SIZE = 70U;
 static const uint8_t MAX_PROTOCOL_DATA_SIZE = (MAX_MESSAGE_SIZE - 9U) / 2U;
 
 static const char *TAG = "comfoair";
+static constexpr char COMFOAIR_COMPONENT_VERSION[] = "1.2.0";
 
 class ComfoAirComponent;
 
@@ -127,6 +128,8 @@ public:
     // Climate leaves the target uninitialised. The ventilation-level reply
     // publishes the climate before the first temperature reply, so start unknown.
     this->target_temperature = NAN;
+    if (this->component_version_ != nullptr)
+      this->component_version_->publish_state(COMFOAIR_COMPONENT_VERSION);
   }
 
   // Return the traits of this controller.
@@ -199,7 +202,7 @@ public:
   void dump_config() override
   {
     ESP_LOGCONFIG(TAG, "ComfoAir:");
-    ESP_LOGCONFIG(TAG, "  Component version: 1.2.0");
+    ESP_LOGCONFIG(TAG, "  Component version: %s", COMFOAIR_COMPONENT_VERSION);
     ESP_LOGCONFIG(TAG, "  Communication timeout: %u ms", static_cast<unsigned>(this->communication_timeout_));
     // LOG_UPDATE_INTERVAL(this);
     // At boot this runs before the unit has answered the version requests;
@@ -2007,6 +2010,7 @@ protected:
   bool status_payload_valid_{false};
   uint8_t current_unit_size_{0};
   ComfoAirSizeSelect *size_select_{nullptr};
+  text_sensor::TextSensor *component_version_{nullptr};
 
   uint8_t bootloader_version_[13]{0};
   uint8_t firmware_version_[13]{0};
@@ -2107,6 +2111,7 @@ public:
 
   // public functions
 
+  void set_component_version(text_sensor::TextSensor *version) { this->component_version_ = version; }
   void set_type(text_sensor::TextSensor *type) { this->type = type; };
   void set_size(text_sensor::TextSensor *size) { this->size = size; };
   void set_intake_fan_speed(sensor::Sensor *intake_fan_speed) { this->intake_fan_speed = intake_fan_speed; };

@@ -19,6 +19,22 @@ inline void check_generated_climate_registration(const esphome::comfoair::ComfoA
 #endif
 }
 
+inline void check_generated_component_version(esphome::comfoair::ComfoAirComponent &component,
+                                              esphome::text_sensor::TextSensor &version)
+{
+  CHECK(esphome::App.get_text_sensors().size() == 1);
+  CHECK(*esphome::App.get_text_sensors().begin() == &version);
+  CHECK(!version.has_state());
+  // on_boot runs this suite before ComfoAir setup. Test the real generated
+  // component setup against a UART with no connected device.
+  static TestUART uart;
+  component.set_uart_parent(&uart);
+  component.setup();
+  CHECK(uart.input.empty() && uart.output.empty());
+  CHECK(version.has_state() && version.state == esphome::comfoair::COMFOAIR_COMPONENT_VERSION);
+  CHECK(version.state != "99.99.99" && version.state != ESPHOME_VERSION);
+}
+
 inline void run_protocol_tests()
 {
   run_case("escape framing across all 256 suffix bytes", wire_escapes_all_prefix_suffix_pairs);

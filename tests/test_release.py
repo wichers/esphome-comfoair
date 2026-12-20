@@ -86,7 +86,9 @@ class ReleaseTests(unittest.TestCase):
                 'esphome:\n  project:\n    version: "1.2.3"\n'
                 "external_components:\n  - source:\n      type: git\n      ref: v1.2.3\n"
             ),
-            "components/comfoair/comfoair.h": 'ESP_LOGCONFIG(TAG, "Component version: 1.2.3");\n',
+            "components/comfoair/comfoair.h": (
+                'static constexpr char COMFOAIR_COMPONENT_VERSION[] = "1.2.3";\n'
+            ),
             "CHANGELOG.md": "## [1.2.3]\n",
             "RELEASE_NOTES.md": "# v1.2.3\n",
         }
@@ -113,3 +115,17 @@ class ReleaseTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, diagnostic):
                         check("1.2.3")
                     path.write_text(versions[name])
+
+            # A matching log or comment is not a valid compiled version source.
+            header = fixture / "components/comfoair/comfoair.h"
+            declaration = versions["components/comfoair/comfoair.h"]
+            for source in (
+                f"// {declaration}",
+                declaration + declaration,
+                declaration.replace("1.2.3", "1.2.3-dev"),
+                'ESP_LOGCONFIG(TAG, "Component version: 1.2.3");\n',
+            ):
+                with self.subTest(compiled_declaration=source):
+                    header.write_text(source)
+                    with self.assertRaisesRegex(ValueError, "compiled component version"):
+                        check("1.2.3")

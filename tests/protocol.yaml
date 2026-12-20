@@ -1,5 +1,8 @@
 esphome:
   name: comfoair-protocol
+  project:
+    name: tests.comfoair
+    version: "99.99.99"
   build_flags:
     - -Dclock_gettime=comfoair_test_clock_gettime
     - -fsanitize=address,undefined
@@ -25,6 +28,9 @@ esphome:
             exit(0);
           }
           run_case("generated climate registration", [] { check_generated_climate_registration(*comfoair_id); });
+          run_case("component version is published before UART traffic", [] {
+            check_generated_component_version(*comfoair_id, *reported_component_version);
+          });
           run_protocol_tests();
           exit(0);
 host:
@@ -42,3 +48,6 @@ comfoair:
   id: comfoair_id
   name: ComfoAir
   uart_id: uart_bus
+  component_version:
+    id: reported_component_version
+    name: ComfoAir Component Version

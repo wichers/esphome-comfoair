@@ -60,6 +60,7 @@ CONF_HUB_ID = "comfoair"
 CONF_PROXY_UART_ID = "proxy_uart"
 CONF_CONNECTED = "connected"
 CONF_RESPONSE_AGE = "response_age"
+CONF_COMPONENT_VERSION = "component_version"
 CONF_COMMUNICATION_TIMEOUT = "communication_timeout"
 CONF_CLIMATE_TEMPERATURE_SOURCE = "climate_temperature_source"
 
@@ -249,6 +250,7 @@ helper_comfoair = {
         CONF_P97_ACTIVE,
     ],
     "text_sensor": [
+        CONF_COMPONENT_VERSION,
         CONF_TYPE,
         CONF_SIZE,
         CONF_FILTER_STATUS,
@@ -366,6 +368,10 @@ comfoair_sensors_schemas = cv.Schema(
             device_class=DEVICE_CLASS_DURATION,
             unit_of_measurement=UNIT_SECOND,
             accuracy_decimals=1,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_COMPONENT_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
         cv.Optional(CONF_TYPE): text_sensor.text_sensor_schema(

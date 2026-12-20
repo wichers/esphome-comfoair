@@ -33,7 +33,8 @@ connected bypass_present enthalpy_present ewt_present options_present fireplace_
 kitchen_hood_present postheating_present postheating_pwm_mode_present preheating_present
 bypass_valve_open preheating_state preheating_active summer_mode supply_fan_active
 frost_protection_active filter_status_full type size filter_status error_status
-frost_protection_level preheating_valve size_select sync_fan_levels filter_reset error_reset
+frost_protection_level preheating_valve component_version size_select sync_fan_levels
+filter_reset error_reset
 """.split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
 ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
 
@@ -112,6 +113,17 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(validated["name"], "ComfoAir")
         self.assertFalse(validated.get("internal", False))
         self.assertFalse(set(validated) & ALL_ENTITIES.keys())
+
+    def test_component_version_is_opt_in_diagnostic(self):
+        """The version text sensor must be exposed only when requested."""
+        result, generated = self.run_config(generate=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("set_component_version(", generated)
+        name = "ComfoAir Component Version"
+        version = self.validated_climate(entities={"component_version": {"name": name}})
+        self.assertEqual(version["component_version"]["name"], name)
+        self.assertEqual(version["component_version"]["entity_category"], "diagnostic")
+        self.assertFalse(version["component_version"].get("disabled_by_default", False))
 
     def test_id_only_climate_is_internal(self):
         """An ID-only climate is valid but must not be exposed as a named entity."""

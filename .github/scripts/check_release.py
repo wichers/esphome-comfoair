@@ -20,8 +20,14 @@ def check_release(version):
         if versions != [version] or f"ref: v{version}\n" not in source:
             raise ValueError(f"Update project version and component ref in {example.name}")
     header = (ROOT / "components/comfoair/comfoair.h").read_text()
-    if f"Component version: {version}" not in header:
-        raise ValueError("Update the component version in dump_config")
+    compiled_versions = re.findall(
+        r'^static constexpr char COMFOAIR_COMPONENT_VERSION\[\] = "([^"\r\n]+)";$',
+        header, re.MULTILINE,
+    )
+    if compiled_versions != [version]:
+        raise ValueError(
+            "The compiled component version must match VERSION (COMFOAIR_COMPONENT_VERSION)"
+        )
     if f"## [{version}]\n" not in (ROOT / "CHANGELOG.md").read_text():
         raise ValueError("Add this version to CHANGELOG.md")
     if not (ROOT / "RELEASE_NOTES.md").read_text().startswith(f"# v{version}\n"):
