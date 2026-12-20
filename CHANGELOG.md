@@ -22,7 +22,8 @@ component changes; ESPHome itself has a separate version.
 - The climate entity no longer reports mode Off, which it did not advertise as
   supported. The mode is always Fan only, including before the first readback.
 - Absent is now the Quiet fan mode instead of Off: the fans keep running at the
-  absent percentages. Commands that still send fan mode Off select Absent.
+  absent percentages. Migrate fan mode `off` to `quiet`; normal ESPHome climate
+  calls do not forward the unsupported `off` fan mode to the component.
 - `filter_warning_weeks` uses Home Assistant's week unit `w` instead of `weeks`.
 - The climate target temperature is unknown until the unit reports it. It was
   uninitialised memory (usually 0°C) in the first publication after boot.
@@ -118,7 +119,7 @@ when linting locally; this dependency is not included in device firmware.
 
 ### Compatibility evidence
 
-Baseline CI targets ESPHome 2026.8.1 and 2026.10.0 on ESP32-S3/ESP-IDF,
-ESP32/ESP-IDF, ESP32/Arduino and ESP8266. The native host harness targets
+For v1.0.0, baseline CI targeted ESPHome 2026.8.1 and 2026.10.0 on ESP32-S3/ESP-IDF,
+ESP32/ESP-IDF, ESP32/Arduino and ESP8266. The native host harness targeted
 2026.10.0. Builds and synthetic fixtures do not establish physical timing or
 model-specific behavior; hardware evidence must be recorded before publication.

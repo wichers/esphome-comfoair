@@ -17,8 +17,10 @@ for bypass and heat recovery, not a supply-air heating setpoint.
 
 Climate fan **Quiet** means the unit's **Absent** ventilation level. Fans may
 continue running at the configured absent percentages, so the climate mode stays
-**Fan only**. Fan mode **Off**, used for Absent up to version 1.0.0, is still
-accepted as Absent but is no longer offered or reported.
+**Fan only**. If an automation used fan mode `off` for Absent in v1.0.0 or
+earlier, change it to `quiet`. ESPHome validates climate calls against the
+component’s advertised modes before forwarding them: `off` is not supported
+and a normal call with fan mode `off` does not select Absent.
 
 ## Installer settings
 

@@ -237,8 +237,9 @@ temperature (T2) instead. See [controls](doc/controls.md) for details.
 
 The climate fan mode **Quiet** selects **Absent**. Fans can still run at their
 configured absent percentages. The climate mode is always **Fan only**, because
-the unit never stops ventilating. Versions up to 1.0.0 showed Absent as fan mode
-**Off** and climate mode **Off**; fan mode Off is still accepted as Absent.
+there is no HVAC Off setting. If upgrading from v1.0.0 or earlier, replace
+fan mode `off` with `quiet` and HVAC mode `off` with `fan_only` in automations
+and dashboards. Sending `off` is not a supported way to select Absent.
 
 Installer-size and fan-tuning controls are opt-in. Read
 [controls and communication health](doc/controls.md) before enabling them.
@@ -264,10 +265,13 @@ Checkout https://github.com/wichers/lovelace-comfoair and follow the instruction
 
 ## ESPHome compatibility and development
 
-Configuration tests target ESPHome **2026.8.1** and **2026.10.0**. The firmware
-CI matrix covers ESP32-S3 with ESP-IDF, ESP32 with ESP-IDF and Arduino, and
-ESP8266. These pins define the regression baseline, not a claim that older
-versions cannot work. Other releases are not guaranteed by this matrix.
+The [CI workflow](.github/workflows/esphome.yml) tests configurations and builds
+firmware on ESPHome **2026.8.1**, **2026.10.0** and **2026.11.0**. Each version
+builds five fixtures: ESP32-S3 (ESP-IDF), ESP32 (ESP-IDF), ESP32 (Arduino),
+ESP8266, and a minimal configuration. The native protocol harness runs on
+**2026.10.0** only. The separate weekly latest-stable check runs the configuration
+suite and builds only the ESP32-S3 fixture, not the full matrix. These are
+software checks, not tests of a physical ventilation unit.
 
 The component requires a dedicated bidirectional UART at **9600 baud, 8 data
 bits, no parity, 1 stop bit (8N1)**. ESPHome validates these settings before

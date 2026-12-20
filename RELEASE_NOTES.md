@@ -23,7 +23,7 @@ for details and migration guidance.
 
 ## Validation and limits
 
-The release workflow requires the baseline ESPHome 2026.8.1/2026.10.0 checks,
+For v1.1.0, the release workflow required the ESPHome 2026.8.1/2026.10.0 checks,
 including firmware compilation for ESP32-S3/ESP-IDF, ESP32/ESP-IDF,
 ESP32/Arduino and ESP8266, plus the native protocol harness. These are software
 checks, not physical-device verification.
