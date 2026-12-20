@@ -472,18 +472,22 @@ protected:
   {
     if (!this->fan_levels_valid_)
     {
-      ESP_LOGW(TAG, "Cannot change fan settings before a complete device response");
+      ESP_LOGW(TAG, "Retry fan settings after a complete device readback");
       return;
     }
-    if (send_control_command_(CMD_SET_VENTILATION_LEVEL, this->fan_levels_, sizeof(this->fan_levels_)))
-      this->refresh_level_ = true;
+    send_control_command_(CMD_SET_VENTILATION_LEVEL, this->fan_levels_, sizeof(this->fan_levels_));
   }
 
   void set_fan_percentage_(ComfoAirNumber *entity, float value)
   {
-    if (!this->fan_levels_valid_ || !std::isfinite(value) || value < 15 || value > 95 || std::floor(value) != value)
+    if (!this->fan_levels_valid_)
     {
-      ESP_LOGW(TAG, "Fan change rejected: need confirmed device settings and an integer from 15 to 95");
+      ESP_LOGW(TAG, "Retry fan settings after a complete device readback");
+      return;
+    }
+    if (!std::isfinite(value) || value < 15 || value > 95 || std::floor(value) != value)
+    {
+      ESP_LOGW(TAG, "Fan change rejected: expected an integer from 15 to 95");
       return;
     }
     ComfoAirNumber *entities[] = {return_air_level_absent, return_air_level_low, return_air_level_medium,
@@ -496,11 +500,7 @@ protected:
       uint8_t candidate[sizeof(this->fan_levels_)];
       memcpy(candidate, this->fan_levels_, sizeof(candidate));
       candidate[i] = static_cast<uint8_t>(value);
-      if (send_control_command_(CMD_SET_VENTILATION_LEVEL, candidate, sizeof(candidate)))
-      {
-        memcpy(this->fan_levels_, candidate, sizeof(candidate));
-        this->refresh_level_ = true;
-      }
+      send_control_command_(CMD_SET_VENTILATION_LEVEL, candidate, sizeof(candidate), 1U << i);
       return;
     }
   }
@@ -516,12 +516,32 @@ protected:
       ESP_LOGW(TAG, "Command 0x%02X payload is too large: %u", command, command_data_length);
       return false;
     }
+    // Even without a proxy, an earlier read must not be mistaken for write readback.
+    if (command == CMD_SET_VENTILATION_LEVEL && !this->has_proxy_uart_ && this->fan_poll_pending_ &&
+        (millis() - this->fan_poll_started_at_) <= BUS_TRANSACTION_TIMEOUT_MS)
+    {
+      ESP_LOGW(TAG, "Retry fan settings after the current ventilation read finishes");
+      return false;
+    }
     if (this->has_proxy_uart_ && !this->try_acquire_bus_(BusOwner::ESP))
     {
       ESP_LOGD(TAG, "Unit bus busy, deferring ESP command 0x%02X", command);
       return false;
     }
     this->expected_reply_ = response_for_command_(command);
+    if (command == CMD_SET_VENTILATION_LEVEL)
+    {
+      // A sent write may have succeeded or failed; neither copy is safe to reuse yet.
+      this->fan_levels_valid_ = false;
+      this->awaiting_fan_readback_request_ = true;
+      this->refresh_level_ = true;
+    }
+    else if (command == CMD_GET_VENTILATION_LEVEL)
+    {
+      this->awaiting_fan_readback_request_ = false;
+      this->fan_poll_pending_ = true;
+      this->fan_poll_started_at_ = millis();
+    }
 
     uint8_t message_au8_au8[MAX_MESSAGE_SIZE]{};
     message_au8_au8[0] = 0x00;
@@ -1016,10 +1036,8 @@ protected:
         break;
       }
 
-      bool fan_write_queued = false;
-      for (uint8_t i = 0; i < this->queued_command_count_; i++)
-        fan_write_queued |= this->queued_commands_[i].command == CMD_SET_VENTILATION_LEVEL;
-      if (!fan_write_queued)
+      this->fan_poll_pending_ = false;
+      if (!this->awaiting_fan_readback_request_)
       {
         const uint8_t indexes[] = {0, 1, 2, 3, 4, 5, 10, 11};
         this->fan_levels_valid_ = true;
@@ -1477,6 +1495,13 @@ protected:
       this->communication_timed_out_ = true;
       this->status_set_warning("No valid ComfoAir response");
       this->fan_levels_valid_ = false;
+      for (uint8_t i = 0; i < this->queued_command_count_; i++)
+      {
+        if (this->queued_commands_[i].command != CMD_SET_VENTILATION_LEVEL)
+          continue;
+        this->remove_queued_command_(i);
+        break;
+      }
       this->status_payload_valid_ = false;
       sensor::Sensor *measurements[] = {intake_fan_speed,
                                         exhaust_fan_speed,
@@ -1658,13 +1683,14 @@ protected:
     uint8_t command;
     uint8_t length;
     uint8_t data[MAX_QUEUED_COMMAND_DATA];
+    uint8_t fan_edit_mask;
     uint32_t queued_at;
   };
 
   // Control commands (level, temperature, resets, fan levels, unit size) must
   // not get lost while the display owns the bus. Send them now when possible,
   // or queue them for loop(). Returns false when the command is rejected.
-  bool send_control_command_(uint8_t command, const uint8_t *data, uint8_t length)
+  bool send_control_command_(uint8_t command, const uint8_t *data, uint8_t length, uint8_t fan_edit_mask = 0)
   {
     if (this->queued_command_count_ == 0 && !this->in_display_quiet_window_() &&
         this->write_command_(command, data, length))
@@ -1682,7 +1708,18 @@ protected:
       if (command != CMD_RESET_AND_SELF_TEST || same_payload)
       {
         queued.length = length;
-        memcpy(queued.data, data, length);
+        if (command == CMD_SET_VENTILATION_LEVEL && (millis() - queued.queued_at) <= QUEUED_COMMAND_TIMEOUT_MS)
+        {
+          for (uint8_t j = 0; j < 8; j++)
+            if (fan_edit_mask & (1U << j))
+              queued.data[j] = data[j];
+          queued.fan_edit_mask |= fan_edit_mask;
+        }
+        else
+        {
+          memcpy(queued.data, data, length);
+          queued.fan_edit_mask = fan_edit_mask;
+        }
         queued.queued_at = millis();
         ESP_LOGD(TAG, "Unit bus busy, replaced queued command 0x%02X", command);
         return true;
@@ -1697,6 +1734,7 @@ protected:
     queued.command = command;
     queued.length = length;
     memcpy(queued.data, data, length);
+    queued.fan_edit_mask = fan_edit_mask;
     queued.queued_at = millis();
     ESP_LOGD(TAG, "Unit bus busy, queued command 0x%02X", command);
     return true;
@@ -1711,6 +1749,14 @@ protected:
            (millis() - this->last_display_frame_) < DISPLAY_QUIET_MS;
   }
 
+  void remove_queued_command_(uint8_t index)
+  {
+    this->queued_command_count_--;
+    if (index < this->queued_command_count_)
+      memmove(&this->queued_commands_[index], &this->queued_commands_[index + 1],
+              (this->queued_command_count_ - index) * sizeof(QueuedCommand));
+  }
+
   // Send the oldest queued command when the bus is free, one per transaction.
   void flush_queued_commands_()
   {
@@ -1718,14 +1764,32 @@ protected:
     {
       const QueuedCommand &next = this->queued_commands_[0];
       const bool expired = (millis() - next.queued_at) > QUEUED_COMMAND_TIMEOUT_MS;
+      const bool fan_write = next.command == CMD_SET_VENTILATION_LEVEL;
+      const bool missing_baseline = fan_write && !this->fan_levels_valid_;
       if (expired)
         ESP_LOGW(TAG, "Unit bus busy for too long, dropping command 0x%02X", next.command);
-      else if (this->in_display_quiet_window_() || !this->write_command_(next.command, next.data, next.length))
-        return;
-      this->queued_command_count_--;
-      memmove(&this->queued_commands_[0], &this->queued_commands_[1],
-              this->queued_command_count_ * sizeof(QueuedCommand));
-      if (!expired)
+      else if (missing_baseline)
+        ESP_LOGW(TAG, "Dropping queued fan settings without a complete device baseline");
+      else
+      {
+        if (this->in_display_quiet_window_())
+          return;
+        uint8_t candidate[sizeof(this->fan_levels_)];
+        const uint8_t *data = next.data;
+        if (fan_write)
+        {
+          // Only edited values are queued; preserve other values from the latest readback.
+          memcpy(candidate, this->fan_levels_, sizeof(candidate));
+          for (uint8_t i = 0; i < 8; i++)
+            if (next.fan_edit_mask & (1U << i))
+              candidate[i] = next.data[i];
+          data = candidate;
+        }
+        if (!this->write_command_(next.command, data, next.length))
+          return;
+      }
+      this->remove_queued_command_(0);
+      if (!expired && !missing_baseline)
         return;
     }
   }
@@ -1926,6 +1990,9 @@ protected:
   bool refresh_status_{false};
   uint8_t fan_levels_[CMD_SET_VENTILATION_LEVEL_LENGTH]{};
   bool fan_levels_valid_{false};
+  bool awaiting_fan_readback_request_{false};
+  bool fan_poll_pending_{false};
+  uint32_t fan_poll_started_at_{0};
   uint32_t started_at_{0};
   uint32_t last_valid_response_{0};
   uint32_t last_health_check_{0};

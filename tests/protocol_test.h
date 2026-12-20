@@ -841,6 +841,153 @@ inline void run_status_recovery_tests()
   }
 }
 
+inline void run_fan_calibration_tests()
+{
+  using namespace esphome;
+  TestUART unit, display;
+  TestComfoAir component;
+  component.set_uart_parent(&unit);
+  comfoair::ComfoAirNumber return_low, supply_low;
+  for (auto *number : {&return_low, &supply_low})
+  {
+    number->traits.set_min_value(15);
+    number->traits.set_max_value(95);
+    number->traits.set_step(1);
+  }
+  component.set_return_air_level_low(&return_low);
+  component.set_supply_air_level_low(&supply_low);
+  comfoair::ComfoAirSyncButton sync;
+  component.set_sync_fan_levels(&sync);
+
+  auto readback = [&](uint8_t return_value, uint8_t supply_value, uint8_t medium = 52)
+  {
+    uint8_t msg[] = {0,
+                     RES_GET_VENTILATION_LEVEL,
+                     12,
+                     16,
+                     return_value,
+                     51,
+                     17,
+                     supply_value,
+                     medium,
+                     return_value,
+                     supply_value,
+                     2,
+                     1,
+                     71,
+                     72};
+    CHECK(component.parseRxMessage_(msg));
+  };
+  auto expect_tuning = [&](uint8_t return_value, uint8_t supply_value, uint8_t medium = 52)
+  {
+    CHECK(unit.output.size() == 17);
+    CHECK(unit.output[3] == CMD_SET_VENTILATION_LEVEL && unit.output[4] == 9);
+    const uint8_t expected[] = {16, return_value, 51, 17, supply_value, medium, 71, 72, 0};
+    CHECK(std::equal(std::begin(expected), std::end(expected), unit.output.begin() + 5));
+    unit.output.clear();
+  };
+  auto request_readback = [&]()
+  {
+    component.update();
+    CHECK(unit.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_GET_VENTILATION_LEVEL, 0, 0x7A, 7, 0x0F}));
+    unit.output.clear();
+  };
+
+  // A was transmitted, but not applied. Until device readback, neither an
+  // independent edit nor the sync button may replay A or undo an applied A.
+  readback(36, 37);
+  component.update_counter_ = 3;
+  request_readback();
+  return_low.make_call().set_value(40).perform();
+  CHECK(unit.output.empty()); // No calibration write over an in-flight read.
+  readback(36, 37);
+  return_low.make_call().set_value(40).perform();
+  expect_tuning(40, 37);
+  supply_low.make_call().set_value(45).perform();
+  sync.press();
+  CHECK(unit.output.empty() && return_low.state == 36 && supply_low.state == 37);
+  readback(36, 37); // An earlier response is not a solicited readback of A.
+  supply_low.make_call().set_value(45).perform();
+  CHECK(unit.output.empty());
+  request_readback();
+  readback(36, 37);
+  supply_low.make_call().set_value(45).perform();
+  expect_tuning(36, 45);
+
+  // B was applied. A later manual edit must preserve the newly confirmed B.
+  request_readback();
+  readback(36, 45);
+  return_low.make_call().set_value(40).perform();
+  expect_tuning(40, 45);
+  request_readback();
+  readback(40, 45);
+  sync.press();
+  expect_tuning(40, 45); // Sync can resend exactly the latest confirmed settings.
+  request_readback();
+  readback(40, 45);
+
+  // With the proxy busy, two unsent edits combine. Preserve any untouched
+  // values changed by the unit since queueing, and still wait after transmission.
+  component.set_proxy_uart_component(&display);
+  component.bus_owner_ = TestComfoAir::BusOwner::PROXY;
+  component.bus_busy_since_ = esphome::millis();
+  return_low.make_call().set_value(41).perform();
+  supply_low.make_call().set_value(46).perform();
+  sync.press(); // Resending confirmed settings must not clobber queued user edits.
+  CHECK(unit.output.empty() && component.queued_command_count_ == 1);
+  readback(40, 45, 54);
+  component.bus_owner_ = TestComfoAir::BusOwner::IDLE;
+  component.loop();
+  expect_tuning(41, 46, 54);
+  CHECK(component.queued_command_count_ == 0);
+  return_low.make_call().set_value(44).perform();
+  CHECK(unit.output.empty() && component.queued_command_count_ == 0);
+  unit.input = {7, 0xF3}; // Write ACK, not readback.
+  component.loop();
+  supply_low.make_call().set_value(47).perform();
+  CHECK(unit.output.empty() && component.queued_command_count_ == 0);
+  request_readback();
+  readback(41, 46, 54);
+
+  // Updating an old queued item may not revive expired edits in other fields.
+  component.bus_owner_ = TestComfoAir::BusOwner::PROXY;
+  component.bus_busy_since_ = esphome::millis();
+  return_low.make_call().set_value(44).perform();
+  CHECK(component.queued_command_count_ == 1);
+  component.queued_commands_[0].queued_at = esphome::millis() - 6000;
+  supply_low.make_call().set_value(47).perform();
+  CHECK(unit.output.empty() && component.queued_command_count_ == 1);
+  component.bus_owner_ = TestComfoAir::BusOwner::IDLE;
+  component.loop();
+  expect_tuning(41, 47, 54);
+  unit.input = {7, 0xF3};
+  component.loop();
+  request_readback();
+  readback(41, 47, 54);
+
+  // With a short health timeout, an unsent calibration edit behind a regular
+  // queued command must not survive the outage and apply after recovery.
+  component.bus_owner_ = TestComfoAir::BusOwner::PROXY;
+  component.bus_busy_since_ = esphome::millis();
+  auto high = component.make_call();
+  high.set_fan_mode(climate::CLIMATE_FAN_HIGH).perform();
+  return_low.make_call().set_value(44).perform();
+  CHECK(component.queued_command_count_ == 2);
+  component.set_communication_timeout(1000);
+  component.last_valid_response_ = esphome::millis() - 2000;
+  component.last_health_check_ = esphome::millis() - 1000;
+  component.check_communication_();
+  CHECK(component.queued_command_count_ == 1 && component.queued_commands_[0].command == CMD_SET_LEVEL);
+  readback(41, 47, 54);
+  component.bus_owner_ = TestComfoAir::BusOwner::IDLE;
+  component.loop();
+  CHECK(unit.output.size() == 9 && unit.output[3] == CMD_SET_LEVEL);
+  unit.output.clear();
+  unit.input = {7, 0xF3};
+  component.loop();
+  CHECK(unit.output.empty() && component.queued_command_count_ == 0);
+}
+
 inline void run_protocol_tests()
 {
   using namespace esphome::comfoair;
@@ -941,6 +1088,7 @@ inline void run_protocol_tests()
   run_proxy_tests();
   run_control_tests();
   run_status_recovery_tests();
+  run_fan_calibration_tests();
   std::puts("ComfoAir protocol and decoder tests passed");
 }
 

@@ -33,8 +33,13 @@ device, including values whose number entities are not configured. Writes are
 blocked until a complete valid ventilation response arrives. Controls accept
 integer percentages from 15 to 95; optional UI min/max limits must stay inside
 that range. `initial_value` is deliberately unsupported: firmware must not replace
-installer calibration with YAML defaults. The sync button resends the cached
-settings; normal number changes already send their change.
+installer calibration with YAML defaults. After a calibration write is sent,
+wait for device readback before making another edit or pressing Sync. An edit
+submitted before that readback is rejected; retry once the values update. An
+in-flight ventilation read can also briefly block writes. Edits still waiting
+in the proxy queue can be combined before transmission.
+Sync resends the latest confirmed settings without replacing queued edits;
+normal number changes do not need it.
 
 Unit-size writes similarly require a status response. Both fan tuning and unit
 size are shown as changed only after a device response confirms them. Queued
