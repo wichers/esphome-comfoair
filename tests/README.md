@@ -44,54 +44,25 @@ matching; a third case checks exact forwarding of ten display-like bytes,
 including an escaped `0x07`, in a synthetic `0x3C` frame. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
 for what would confirm the exchange on a real unit.
 
-The Python tests invoke the real ESPHome CLI in temporary directories. They
-cover issue #97 (no implicit size select), explicit name/ID-only selects,
-code generation for all optional component entities, fan-number limits,
-the units of the fan and bypass sensors without a device class, and rejection
-of each invalid UART setting or missing pin.
+## What runs and what it proves
 
-`protocol.yaml` builds a native host executable using the actual component and
-ESPHome classes, not a reimplementation of the parser. A fake UART captures TX
-and supplies RX. Checks stay enabled with `NDEBUG`. It exits successfully only
-after the checks run; it does not need or contact a ventilation unit.
+| Tests | Contract |
+| --- | --- |
+| `test_config.py` | Real ESPHome validation for all public YAML entities, omitted and explicit size selects, named and internal climates, metadata and fan limits, and valid/invalid primary and proxy UART settings. The public entity list is an independent fixture; registration itself is checked in the native executable. |
+| `test_examples.py` | Shipped examples validate against this checkout with deterministic dummy credentials. The optional proxy instructions are actually enabled and verified separately. |
+| `test_release.py` | Release tag selection, CLI rejection of invalid versions, and errors when any versioned artifact drifts, without writing tags or contacting GitHub. |
+| `protocol_frames.h` | Independent wire/checksum fixtures; all 256 byte pairs after an escape; raw/escaped checksums; bounds, malformed frames, resynchronization, and ACK behavior. Guard bytes and sanitizers protect the parser exercises. |
+| `protocol_decoders.h` | Every decoded reply type, every shorter-than-required payload length, representative units/flags, option and presence masks, fault formats, and undefined bypass recovery. |
+| `protocol_proxy.h` | Who sends and receives each ACK, exact partial-frame and quiet-window cutoffs, queue ordering/limits/expiry, and ownership through intermediate ACKs and immediate panel polling. |
+| `protocol_controls.h` | Current/target temperature and fan modes, readback-confirmed size and calibration, invalid inputs, loss/recovery of telemetry, and preservation of confirmed or pending calibration across concurrent writes. |
 
-Protocol coverage:
-
-- Independently specified checksum and wire bytes, including escaped `0x07`.
-- Valid/invalid checksums and raw/escaped checksum `0x07`.
-- Incomplete frames, length mismatch, oversized payloads, and resynchronization.
-- Maximum escaped payload/checksum (69 wire bytes in the 70-byte buffer).
-- Repeated buffer wraps, index bounds, and guard bytes around the RX buffer.
-- Incoming ACKs, ACK transmission for valid messages, and no ACK for invalid
-  or incomplete messages or incoming ACKs.
-- Every byte following an escaped prefix, including escaped STOP/START/ACK
-  sequences, and every shorter-than-required payload length for each decoder.
-
-Decoder fixtures exercise every response dispatch branch: version data, fans
-(including zero-period RPM), valves, bypass control, both temperature formats,
-ventilation levels/numbers, faults, status bits, hours, preheating and delays.
-They check presence masks and unknown binary/text values as well as climate
-fan commands for all five modes and the encoded target temperature. These
-are synthetic fixtures from `registers.h`, not captured device traffic.
-
-Fault fixtures decode A, E, EA and high-A bits (including A9, A15 and A0) with
-and without the optional bytes. A valid frame with a short fault payload goes
-through the receive loop and must not change any state. The tests also check
-the two reset-button payloads and that `error_status` alone polls the faults.
-
-Proxy tests use a second fake UART for the display. They cover forwarding of
-display commands and unit replies, which side sends each ACK, poll slots that
-advance or wait, recovery from a truncated unit frame after the timeout, and
-the control-command queue: order, replacement, the size limit, the timeout,
-the quiet window after a display frame, and priority over a display that polls
-again at once after its ACK. The config tests reject a proxy
-UART with wrong settings or the same UART as the unit.
-
-Read requests retain ownership across intermediate ACKs until their matching
-reply. Control tests cover a climate without optional temperature sensors,
-fan edits before/after a complete baseline with only one number exposed,
-device-confirmed unit size, communication timeout/recovery, and motor-current-only
-polling. Invalid numeric commands are rejected before encoding.
+`protocol.yaml` runs the real component and ESPHome entities with fake UARTs.
+The host-only build redirects ESPHome's POSIX clock call to a deterministic
+clock. Each named native test starts with fresh state, and timing cases advance
+that clock to a boundary rather than sleep or modify production timestamps.
+Wire fixtures are synthetic and use an independent test encoder; literal byte
+sequences anchor it to known examples. Failed native assertions show the case
+name, file, line, and condition, even with `NDEBUG`.
 
 The host harness targets ESPHome 2026.10.0's UART C++ API. Configuration and
 firmware CI separately target 2026.8.1, 2026.10.0, and 2026.11.0, covering ESP32-S3/ESP-IDF,

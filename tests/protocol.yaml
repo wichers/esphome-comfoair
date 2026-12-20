@@ -1,9 +1,16 @@
 esphome:
   name: comfoair-protocol
   build_flags:
+    - -Dclock_gettime=comfoair_test_clock_gettime
     - -fsanitize=address,undefined
     - -fno-omit-frame-pointer
   includes:
+    - protocol_clock.h
+    - protocol_support.h
+    - protocol_controls.h
+    - protocol_decoders.h
+    - protocol_frames.h
+    - protocol_proxy.h
     - protocol_test.h
     - protocol_diagnostics.h
     - protocol_ccease.h
@@ -17,6 +24,7 @@ esphome:
             run_ccease_characterization();
             exit(0);
           }
+          run_case("generated climate registration", [] { check_generated_climate_registration(*comfoair_id); });
           run_protocol_tests();
           exit(0);
 host:
@@ -31,5 +39,6 @@ uart:
   port: /dev/null
   baud_rate: 9600
 comfoair:
-  name: Protocol test
+  id: comfoair_id
+  name: ComfoAir
   uart_id: uart_bus

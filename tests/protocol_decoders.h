@@ -1,0 +1,425 @@
+#pragma once
+
+#include "protocol_support.h"
+
+// Synthetic payloads based on registers.h. These are not captured unit traffic.
+inline void decoder_rejects_all_short_payloads()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  // Every supported response rejects each shorter length before reading fields.
+  const std::pair<uint8_t, uint8_t> minimums[] = {{RES_GET_BOOTLOADER_VERSION, 3},
+                                                  {RES_GET_FIRMWARE_VERSION, 3},
+                                                  {RES_GET_CONNECTOR_BOARD_VERSION, 2},
+                                                  {RES_GET_FAN_STATUS, 6},
+                                                  {RES_GET_VALVE_STATUS, 4},
+                                                  {RES_GET_TEMPERATURE_STATUS, 4},
+                                                  {RES_GET_BYPASS_CONTROL_STATUS, 7},
+                                                  {RES_GET_SENSOR_DATA, 1},
+                                                  {RES_GET_VENTILATION_LEVEL, 12},
+                                                  {RES_GET_FAULTS, 9},
+                                                  {RES_GET_TEMPERATURES, 9},
+                                                  {RES_GET_STATUS, 11},
+                                                  {RES_GET_OPERATION_HOURS, 20},
+                                                  {RES_GET_PREHEATING_STATUS, 6},
+                                                  {RES_GET_TIME_DELAY, 8}};
+  for (const auto &entry : minimums)
+  {
+    for (uint8_t length = 0; length < entry.second; length++)
+    {
+      // Deliberately exact-sized storage: sanitizers catch reads past the payload.
+      std::vector<uint8_t> message(3 + length, 0);
+      message[1] = entry.first;
+      message[2] = length;
+      CHECK(!component.parseRxMessage_(message.data()));
+    }
+  }
+}
+
+inline void decoder_reads_versions()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  // Versions arrive after dump_config at boot; each is logged once on arrival.
+  CHECK(!component.bootloader_version_received_ && !component.firmware_version_received_ &&
+        !component.connector_board_version_received_);
+  fixture.decode(RES_GET_BOOTLOADER_VERSION, {3, 70, 32});
+  fixture.decode(RES_GET_FIRMWARE_VERSION, {3, 71, 33});
+  fixture.decode(RES_GET_CONNECTOR_BOARD_VERSION, {2, 12});
+  CHECK(component.bootloader_version_[1] == 70);
+  CHECK(component.firmware_version_[2] == 33);
+  CHECK(component.connector_board_version_[1] == 12);
+  CHECK(component.bootloader_version_received_ && component.firmware_version_received_ &&
+        component.connector_board_version_received_);
+}
+
+inline void decoder_reads_fans_and_zero_period()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor intake, exhaust, intake_rpm, exhaust_rpm;
+  component.intake_fan_speed = &intake;
+  component.exhaust_fan_speed = &exhaust;
+  component.intake_fan_speed_rpm = &intake_rpm;
+  component.exhaust_fan_speed_rpm = &exhaust_rpm;
+  fixture.decode(RES_GET_FAN_STATUS, {35, 45, 0x03, 0xE8, 0x07, 0xD0});
+  CHECK(intake.state == 35 && exhaust.state == 45);
+  CHECK(intake_rpm.state == 1875 && exhaust_rpm.state == 937);
+  fixture.decode(RES_GET_FAN_STATUS, {0, 0, 0, 0, 0, 0});
+  CHECK(intake_rpm.state == 0 && exhaust_rpm.state == 0);
+}
+
+inline void decoder_restores_bypass_after_undefined()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor bypass, bypass_current, preheat_current;
+  binary_sensor::BinarySensor bypass_open, preheat_open;
+  component.bypass_valve = &bypass;
+  component.bypass_valve_open = &bypass_open;
+  component.preheating_state = &preheat_open;
+  component.motor_current_bypass = &bypass_current;
+  component.motor_current_preheating = &preheat_current;
+  fixture.decode(RES_GET_VALVE_STATUS, {0xFF, 0, 8, 21});
+  CHECK(std::isnan(bypass.state) && !bypass_open.has_state());
+  CHECK(preheat_open.has_state() && !preheat_open.state);
+  CHECK(bypass_current.state == 8 && preheat_current.state == 21);
+  fixture.decode(RES_GET_VALVE_STATUS, {100, 1, 12, 34});
+  CHECK(bypass.state == 100 && bypass_open.has_state() && bypass_open.state && preheat_open.state);
+  CHECK(bypass_current.state == 12 && preheat_current.state == 34);
+  fixture.decode(RES_GET_VALVE_STATUS, {0xFF, 2, 10, 13});
+  CHECK(std::isnan(bypass.state) && !bypass_open.has_state());
+  CHECK(bypass_current.state == 10 && preheat_current.state == 13);
+  fixture.decode(RES_GET_VALVE_STATUS, {45, 2, 5, 6});
+  CHECK(bypass.state == 45 && bypass_open.has_state() && bypass_open.state);
+  fixture.decode(RES_GET_VALVE_STATUS, {0, 2, 0, 0});
+  CHECK(bypass.state == 0 && bypass_open.has_state() && !bypass_open.state);
+  CHECK(preheat_open.state); // Unknown preheating must not become closed.
+}
+
+inline void decoder_reads_bypass_controller()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor factor, step, correction;
+  binary_sensor::BinarySensor summer;
+  component.bypass_factor = &factor;
+  component.bypass_step = &step;
+  component.bypass_correction = &correction;
+  component.summer_mode = &summer;
+  fixture.decode(RES_GET_BYPASS_CONTROL_STATUS, {0, 0, 10, 20, 30, 0, 1});
+  CHECK(factor.state == 10 && step.state == 20 && correction.state == 30);
+  CHECK(summer.state);
+}
+
+inline void decoder_reads_temperatures_and_presence()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor outside, supply, returning, exiting, enthalpy, ewt, reheating, hood;
+  component.outside_air_temperature = &outside;
+  component.supply_air_temperature = &supply;
+  component.return_air_temperature = &returning;
+  component.exhaust_air_temperature = &exiting;
+  component.enthalpy_temperature = &enthalpy;
+  component.ewt_temperature = &ewt;
+  component.reheating_temperature = &reheating;
+  component.kitchen_hood_temperature = &hood;
+  fixture.decode(RES_GET_TEMPERATURE_STATUS, {0, 40, 80, 81});
+  CHECK(outside.state == -20 && supply.state == 0);
+  CHECK(returning.state == 20 && exiting.state == 20.5f);
+  fixture.decode(RES_GET_SENSOR_DATA, {90});
+  CHECK(std::isnan(enthalpy.state)); // No status baseline yet.
+  // Presence is decoded independently of an optional enthalpy_present entity.
+  CHECK(component.enthalpy_present == nullptr);
+  fixture.decode(RES_GET_STATUS, {0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0});
+  fixture.decode(RES_GET_SENSOR_DATA, {0});
+  CHECK(std::isnan(enthalpy.state)); // Absent must not appear as -20 degrees.
+  fixture.decode(RES_GET_STATUS, {0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0});
+  fixture.decode(RES_GET_SENSOR_DATA, {0});
+  CHECK(enthalpy.state == -20); // Zero is a valid reading when a sensor is present.
+  fixture.decode(RES_GET_SENSOR_DATA, {90});
+  CHECK(enthalpy.state == 25);
+  fixture.decode(RES_GET_STATUS, {0, 0, 1, 1, 0, 0, 0, 0, 0, 2, 0});
+  CHECK(std::isnan(enthalpy.state)); // Exchanger without sensor clears the old reading.
+  fixture.decode(RES_GET_SENSOR_DATA, {90});
+  CHECK(std::isnan(enthalpy.state));
+  fixture.decode(RES_GET_STATUS, {0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0});
+  fixture.decode(RES_GET_SENSOR_DATA, {90});
+  CHECK(enthalpy.state == 25); // Recovery after a valid presence response.
+  fixture.decode(RES_GET_STATUS, {0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(std::isnan(enthalpy.state));
+  fixture.decode(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x7F, 88, 90, 92});
+  CHECK(component.target_temperature == 21 && component.current_temperature == 22);
+  CHECK(outside.state == 1 && supply.state == 11 && returning.state == 22);
+  CHECK(exiting.state == 23 && ewt.state == 24 && reheating.state == 25 && hood.state == 26);
+  fixture.decode(RES_GET_TEMPERATURES, {80, 0, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(outside.state == 1 && returning.state == 22); // Standalone sensors retain the last reading.
+  CHECK(std::isnan(component.current_temperature));   // Climate marks an absent return sensor unknown.
+  fixture.decode(RES_GET_TEMPERATURES, {82, 42, 62, 86, 86, 0x04, 88, 90, 92});
+  CHECK(returning.state == 23 && component.current_temperature == 23);
+}
+
+inline void decoder_reads_and_controls_ventilation_modes()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  auto &uart = fixture.uart;
+  sensor::Sensor return_level, supply_level, ventilation;
+  binary_sensor::BinarySensor supply_active;
+  component.return_air_level = &return_level;
+  component.supply_air_level = &supply_level;
+  component.ventilation_level = &ventilation;
+  component.supply_fan_active = &supply_active;
+  comfoair::ComfoAirNumber fan_numbers[8];
+  component.return_air_level_absent = &fan_numbers[0];
+  component.return_air_level_low = &fan_numbers[1];
+  component.return_air_level_medium = &fan_numbers[2];
+  component.return_air_level_high = &fan_numbers[3];
+  component.supply_air_level_absent = &fan_numbers[4];
+  component.supply_air_level_low = &fan_numbers[5];
+  component.supply_air_level_medium = &fan_numbers[6];
+  component.supply_air_level_high = &fan_numbers[7];
+  fixture.decode(RES_GET_VENTILATION_LEVEL, {15, 35, 50, 16, 36, 51, 40, 41, 2, 1, 70, 71});
+  CHECK(return_level.state == 40 && supply_level.state == 41 && ventilation.state == 1);
+  CHECK(supply_active.state && component.fan_mode == climate::CLIMATE_FAN_LOW);
+  const int expected_numbers[] = {15, 35, 50, 70, 16, 36, 51, 71};
+  for (int i = 0; i < 8; ++i)
+    CHECK(fan_numbers[i].state == expected_numbers[i]);
+  const climate::ClimateFanMode modes[] = {climate::CLIMATE_FAN_AUTO, climate::CLIMATE_FAN_QUIET,
+                                           climate::CLIMATE_FAN_LOW, climate::CLIMATE_FAN_MEDIUM,
+                                           climate::CLIMATE_FAN_HIGH};
+  for (uint8_t level = 0; level < 5; ++level)
+  {
+    fixture.decode(RES_GET_VENTILATION_LEVEL, {15, 35, 50, 15, 35, 50, 35, 35, level, 1, 70, 70});
+    CHECK(ventilation.state == static_cast<int>(level) - 1);
+    CHECK(component.fan_mode == modes[level]);
+    CHECK(component.mode == climate::CLIMATE_MODE_FAN_ONLY);
+    uart.output.clear();
+    auto call = component.make_call();
+    call.set_fan_mode(modes[level]);
+    component.control(call);
+    CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, level,
+                                               uint8_t(0xAD + CMD_SET_LEVEL + 1 + level), 7, 0x0F}));
+  }
+  // Off, the fan mode used for Absent before Quiet, still selects Absent.
+  uart.output.clear();
+  auto legacy_off = component.make_call();
+  legacy_off.set_fan_mode(climate::CLIMATE_FAN_OFF);
+  component.control(legacy_off);
+  CHECK(uart.output ==
+        std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, 1, uint8_t(0xAD + CMD_SET_LEVEL + 1 + 1), 7, 0x0F}));
+  uart.output.clear();
+  auto call = component.make_call();
+  call.set_target_temperature(21.5f);
+  component.control(call);
+  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_COMFORT_TEMPERATURE, 1, 83,
+                                             uint8_t(0xAD + CMD_SET_COMFORT_TEMPERATURE + 1 + 83), 7, 0x0F}));
+  // Values just below a half step round to it instead of truncating down.
+  uart.output.clear();
+  component.set_comfort_temperature(21.49f);
+  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_COMFORT_TEMPERATURE, 1, 83,
+                                             uint8_t(0xAD + CMD_SET_COMFORT_TEMPERATURE + 1 + 83), 7, 0x0F}));
+  uart.output.clear();
+  component.set_comfort_temperature(21.2f);
+  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_COMFORT_TEMPERATURE, 1, 82,
+                                             uint8_t(0xAD + CMD_SET_COMFORT_TEMPERATURE + 1 + 82), 7, 0x0F}));
+  uart.output.clear();
+  component.set_level(-1);
+  component.set_level(5);
+  component.set_comfort_temperature(11.5f);
+  component.set_comfort_temperature(29.5f);
+  CHECK(uart.output.empty());
+}
+
+inline void decoder_reads_faults_and_filter_status()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  auto &uart = fixture.uart;
+  text_sensor::TextSensor filter;
+  binary_sensor::BinarySensor full;
+  component.filter_status = &filter;
+  component.filter_status_full = &full;
+  fixture.decode(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 1});
+  CHECK(filter.state == "Full" && full.state);
+  fixture.decode(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 2});
+  CHECK(filter.state == "Unknown" && full.state);
+  fixture.decode(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(filter.state == "Ok" && !full.state);
+
+  // Fault bits: A1-A8 (byte 0), E1-E8 (byte 1), EA1-EA8 (byte 9), A9-A15 and A0 (byte 13).
+  // The 0xFF filler after the payload shows reads past the declared length.
+  auto decode_in_buffer = [&](uint8_t command, std::initializer_list<uint8_t> payload)
+  {
+    std::vector<uint8_t> message(comfoair::MAX_MESSAGE_SIZE, 0xFF);
+    message[0] = 0;
+    message[1] = command;
+    message[2] = uint8_t(payload.size());
+    std::copy(payload.begin(), payload.end(), message.begin() + 3);
+    CHECK(component.parseRxMessage_(message.data()));
+  };
+  text_sensor::TextSensor errors;
+  component.error_status = &errors;
+  decode_in_buffer(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(errors.state == "None");
+  decode_in_buffer(RES_GET_FAULTS, {0x81, 0x02, 0, 0, 0, 0, 0, 0, 0, 0x04, 0, 0, 0, 0xC1, 0, 0, 0});
+  CHECK(errors.state == "A1, A8, E2, EA3, A9, A15, A0");
+  decode_in_buffer(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0, 0, 0});
+  CHECK(errors.state == "A9");
+  decode_in_buffer(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0});
+  CHECK(errors.state == "A15");
+  decode_in_buffer(RES_GET_FAULTS, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0});
+  CHECK(errors.state == "A0");
+  // Without the optional bytes, EA and high A are not read.
+  decode_in_buffer(RES_GET_FAULTS, {0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0x01});
+  CHECK(errors.state == "E1, EA1");
+  decode_in_buffer(RES_GET_FAULTS, {0x01, 0, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(errors.state == "A1" && filter.state == "Ok" && !full.state);
+
+  // A short fault payload in a valid frame gets an ACK but changes no state.
+  for (uint8_t length : {0, 8})
+  {
+    const std::vector<uint8_t> payload(length, 0x01);
+    uart.output.clear();
+    receive(component, uart, wire_frame(RES_GET_FAULTS, payload));
+    CHECK(uart.output == std::vector<uint8_t>({7, 0xF3}));
+    CHECK(errors.state == "A1" && filter.state == "Ok" && !full.state);
+  }
+}
+
+inline void decoder_resets_and_polls_faults()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  auto &uart = fixture.uart;
+  // The reset buttons send command 0xDB with different payloads.
+  comfoair::ComfoAirFilterResetButton filter_reset;
+  comfoair::ComfoAirErrorResetButton error_reset;
+  component.set_filter_reset(&filter_reset);
+  component.set_error_reset(&error_reset);
+  uart.output.clear();
+  filter_reset.press();
+  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_RESET_AND_SELF_TEST, 4, 0, 0, 0, 1,
+                                             uint8_t(0xAD + CMD_RESET_AND_SELF_TEST + 4 + 1), 7, 0x0F}));
+  uart.output.clear();
+  error_reset.press();
+  CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_RESET_AND_SELF_TEST, 4, 1, 0, 0, 0,
+                                             uint8_t(0xAD + CMD_RESET_AND_SELF_TEST + 4 + 1), 7, 0x0F}));
+
+  // Update slot 5 polls the faults when only error_status is configured.
+  {
+    TestUART poll_uart;
+    TestComfoAir poller;
+    poller.set_uart_parent(&poll_uart);
+    poller.update_counter_ = 5;
+    poller.update();
+    CHECK(poll_uart.output.empty());
+    text_sensor::TextSensor only_errors;
+    poller.error_status = &only_errors;
+    poller.update_counter_ = 5;
+    poller.update();
+    CHECK(poll_uart.output ==
+          std::vector<uint8_t>({7, 0xF0, 0, CMD_GET_FAULTS, 0, uint8_t(0xAD + CMD_GET_FAULTS), 7, 0x0F}));
+  }
+}
+
+inline void decoder_reads_function_bits()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  text_sensor::TextSensor type, size;
+  binary_sensor::BinarySensor preheat_present, bypass_present, fireplace, kitchen, postheat, pwm;
+  binary_sensor::BinarySensor p10, p17, p18, p90, p97;
+  component.type = &type;
+  component.size = &size;
+  component.preheating_present = &preheat_present;
+  component.bypass_present = &bypass_present;
+  component.fireplace_present = &fireplace;
+  component.kitchen_hood_present = &kitchen;
+  component.postheating_present = &postheat;
+  component.postheating_pwm_mode_present = &pwm;
+  component.p10_active = &p10;
+  component.p17_active = &p17;
+  component.p18_active = &p18;
+  component.p90_active = &p90;
+  component.p97_active = &p97;
+  fixture.decode(RES_GET_STATUS, {1, 1, 1, 1, 0x47, 0, 0x81, 1, 0x81, 0, 0});
+  CHECK(type.state == "Left" && size.state == "Large");
+  CHECK(preheat_present.state && bypass_present.state && fireplace.state);
+  CHECK(kitchen.state && postheat.state && pwm.state);
+  CHECK(p10.state && p17.state && p18.state && p90.state && p97.state);
+  fixture.decode(RES_GET_STATUS, {0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(type.state == "Right" && !p10.state && !p97.state && !fireplace.state);
+  CHECK(!preheat_present.state && !bypass_present.state && !kitchen.state && !postheat.state && !pwm.state);
+}
+
+inline void decoder_reads_hours()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor hours[8];
+  component.level0_hours = &hours[0];
+  component.level1_hours = &hours[1];
+  component.level2_hours = &hours[2];
+  component.level3_hours = &hours[3];
+  component.frost_protection_hours = &hours[4];
+  component.preheating_hours = &hours[5];
+  component.bypass_open_hours = &hours[6];
+  component.filter_hours = &hours[7];
+  fixture.decode(RES_GET_OPERATION_HOURS, {1, 2, 3, 0, 0, 4, 0, 1, 0, 1, 2, 2, 3, 3, 4, 4, 5, 2, 3, 4});
+  const int expected_hours[] = {66051, 4, 256, 131844, 258, 515, 772, 1029};
+  for (int i = 0; i < 8; ++i)
+    CHECK(hours[i].state == expected_hours[i]);
+}
+
+inline void decoder_reads_preheating_and_frost()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  text_sensor::TextSensor valve, frost_level;
+  binary_sensor::BinarySensor preheat_active, frost_active;
+  sensor::Sensor minutes;
+  component.preheating_valve = &valve;
+  component.preheating_active = &preheat_active;
+  component.frost_protection_active = &frost_active;
+  component.frost_protection_level = &frost_level;
+  component.frost_protection_minutes = &minutes;
+  fixture.decode(RES_GET_PREHEATING_STATUS, {1, 1, 1, 1, 2, 2});
+  CHECK(valve.state == "Open" && preheat_active.state && frost_active.state);
+  CHECK(minutes.state == 258 && frost_level.state == "NominalProtection");
+  fixture.decode(RES_GET_PREHEATING_STATUS, {2, 0, 2, 0, 0, 99});
+  CHECK(valve.state == "Unknown" && preheat_active.state && !frost_active.state);
+  CHECK(frost_level.state == "Unknown");
+}
+
+inline void decoder_reads_delays()
+{
+  using namespace esphome;
+  DecoderFixture fixture;
+  auto &component = fixture.component;
+  sensor::Sensor delays[8];
+  component.bathroom_switch_on_delay_minutes = &delays[0];
+  component.bathroom_switch_off_delay_minutes = &delays[1];
+  component.l1_switch_off_delay_minutes = &delays[2];
+  component.boost_ventilation_minutes = &delays[3];
+  component.filter_warning_weeks = &delays[4];
+  component.rf_high_time_short_minutes = &delays[5];
+  component.rf_high_time_long_minutes = &delays[6];
+  component.extractor_hood_switch_off_delay_minutes = &delays[7];
+  fixture.decode(RES_GET_TIME_DELAY, {1, 2, 3, 4, 5, 6, 7, 8});
+  for (int i = 0; i < 8; ++i)
+    CHECK(delays[i].state == i + 1);
+}

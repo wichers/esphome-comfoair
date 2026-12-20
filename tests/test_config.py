@@ -1,17 +1,41 @@
 """Exercise validation and code generation through the real ESPHome CLI."""
 
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
-from importlib import import_module
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-# components/ is an ESPHome namespace directory, not an installed Python package.
-helper_comfoair = import_module("components.comfoair").helper_comfoair
+# Public YAML keys, intentionally not inferred from the implementation. A
+# misspelling or removal must fail instead of silently vanishing from the fixture.
+MEASUREMENTS = """
+response_age intake_fan_speed exhaust_fan_speed intake_fan_speed_rpm exhaust_fan_speed_rpm
+ventilation_level outside_air_temperature supply_air_temperature return_air_temperature
+exhaust_air_temperature enthalpy_temperature ewt_temperature reheating_temperature
+kitchen_hood_temperature return_air_level supply_air_level bypass_valve bypass_factor bypass_step
+bypass_correction bypass_open_hours motor_current_bypass motor_current_preheating preheating_hours
+level0_hours level1_hours level2_hours level3_hours frost_protection_hours frost_protection_minutes
+filter_hours bathroom_switch_on_delay_minutes bathroom_switch_off_delay_minutes
+l1_switch_off_delay_minutes boost_ventilation_minutes filter_warning_weeks
+rf_high_time_short_minutes rf_high_time_long_minutes extractor_hood_switch_off_delay_minutes
+""".split()
+FAN_NUMBERS = [
+    f"{side}_air_level_{speed}"
+    for side in ("return", "supply")
+    for speed in ("absent", "low", "medium", "high")
+]
+DEVICE_STATES = """
+connected bypass_present enthalpy_present ewt_present options_present fireplace_present
+kitchen_hood_present postheating_present postheating_pwm_mode_present preheating_present
+bypass_valve_open preheating_state preheating_active summer_mode supply_fan_active
+frost_protection_active filter_status_full type size filter_status error_status
+frost_protection_level preheating_valve size_select sync_fan_levels filter_reset error_reset
+""".split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
+ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
 
 
 class ConfigTests(unittest.TestCase):
@@ -59,49 +83,41 @@ class ConfigTests(unittest.TestCase):
             command = [sys.executable, "-m", "esphome"]
             command += ["compile", "--only-generate"] if generate else ["config"]
             result = subprocess.run(
-                command + [str(path)], capture_output=True, text=True, check=False
+                command + [str(path)], cwd=directory, capture_output=True,
+                text=True, check=False, timeout=60,
             )
             generated = ""
             if generate and result.returncode == 0:
-                source = Path(directory) / ".esphome/build/comfoair-minimal/src/main.cpp"
-                generated = source.read_text()
+                build_dir = path.parent / ".esphome/build/comfoair-minimal"
+                generated = (build_dir / "src/main.cpp").read_text()
             return result, generated
 
-    def test_minimal_without_size_select(self):
-        """Issue #97: an omitted select must not create an entity."""
-        result, generated = self.run_config(generate=True)
+    def validated_climate(self, **settings):
+        """Return the normalized YAML shown by ESPHome's real validator."""
+        result, _ = self.run_config(**settings)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("set_size_select", generated)
+        return yaml.safe_load(result.stdout)["comfoair"]
 
-    def test_climate_name(self):
-        """ESPHome's entity registration names the climate; no custom setter remains."""
-        result, generated = self.run_config(generate=True)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    def assert_rejection(self, diagnostic, **settings):
+        """Make sure the intended validation rejects the config, not an earlier error."""
+        result, _ = self.run_config(**settings)
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(diagnostic, output)
+        return output
 
-        # Older ESPHome registers the climate at runtime; newer codegen uses a
-        # static climate list. Both must expose this component under its given name.
-        if "esphome::Application::configure_climate(" in generated:
-            self.assertRegex(
-                generated,
-                r"esphome::Application::configure_climate\(comfoair_id, "
-                r'ESPHOME_PSTR\("ComfoAir"\),',
-            )
-            self.assertRegex(
-                generated,
-                r"APP_CLIMATE_LIST[^;\n]*= \{[^;\n]*comfoair__comfoair_id__pstorage",
-            )
-        else:
-            self.assertRegex(
-                generated,
-                r"App\.register_climate\(comfoair_id, "
-                r'(?:"ComfoAir"|ESPHOME_PSTR\("ComfoAir"\)), '
-                r"1682560679,",
-            )
-        self.assertNotIn("set_name(", generated)
+    def test_minimal_has_no_implicit_installer_entity(self):
+        """Issue #97: no select in the validated YAML or host entity registry."""
+        validated = self.validated_climate()
+        self.assertEqual(validated["name"], "ComfoAir")
+        self.assertFalse(validated.get("internal", False))
+        self.assertFalse(set(validated) & ALL_ENTITIES.keys())
 
-        # Like other entities, the climate may be ID-only (internal).
-        result, _ = self.run_config(remove=("name",))
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+    def test_id_only_climate_is_internal(self):
+        """An ID-only climate is valid but must not be exposed as a named entity."""
+        validated = self.validated_climate(remove=("name",))
+        self.assertEqual(validated["id"], "comfoair_id")
+        self.assertTrue(validated["internal"])
 
     def test_climate_temperature_source(self):
         """Only return and supply air are accepted, with return air as the default."""
@@ -117,9 +133,11 @@ class ConfigTests(unittest.TestCase):
                 self.assertNotIn("set_supply_air_temperature(", generated)
                 self.assertNotIn("set_return_air_temperature(", generated)
 
-        result, _ = self.run_config(entities={"climate_temperature_source": "outside_air"})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("climate_temperature_source", result.stdout + result.stderr)
+    def test_unknown_climate_temperature_source_is_rejected(self):
+        """Avoid silently choosing the default for an unsupported temperature source."""
+        self.assert_rejection(
+            "climate_temperature_source", entities={"climate_temperature_source": "outside_air"}
+        )
 
     def test_explicit_size_select(self):
         """Existing named and ID-only selects still generate code."""
@@ -127,18 +145,22 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(select=select):
                 result, generated = self.run_config(entities={"size_select": select}, generate=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("set_size_select", generated)
+                self.assertRegex(generated, r"\bcomfoair_id->set_size_select\(")
+                validated = self.validated_climate(entities={"size_select": select})["size_select"]
+                self.assertTrue(validated["disabled_by_default"])
+                self.assertEqual(validated.get("internal", False), "id" in select)
+                self.assertEqual(validated["name"], select.get("name", select.get("id")))
 
-    def test_all_entities(self):
-        """Every supported entity must validate and keep its codegen setter."""
-        entities = {key: {"name": key} for keys in helper_comfoair.values() for key in keys}
-        result, generated = self.run_config(entities=entities, generate=True)
+    def test_all_public_entities_are_bound_to_the_component(self):
+        """The actual generator must wire every public entity to the component."""
+        result, generated = self.run_config(entities=ALL_ENTITIES, generate=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for key in entities:
-            self.assertIn(f"set_{key}(", generated)
-        result, _ = self.run_config(entities=entities)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        validated = yaml.safe_load(result.stdout)["comfoair"]
+        setters = set(re.findall(r"\bcomfoair_id->set_(\w+)\(", generated))
+        self.assertFalse(ALL_ENTITIES.keys() - setters, ALL_ENTITIES.keys() - setters)
+
+    def test_entity_metadata_is_compatible_with_home_assistant(self):
+        """Units, icons, classes, and number limits are public contracts."""
+        validated = self.validated_climate(entities=ALL_ENTITIES)
         counters = {
             "level0_hours",
             "level1_hours",
@@ -149,7 +171,7 @@ class ConfigTests(unittest.TestCase):
             "frost_protection_hours",
             "filter_hours",
         }
-        for key in helper_comfoair["sensor"]:
+        for key in MEASUREMENTS:
             with self.subTest(state_class=key):
                 expected = "total_increasing" if key in counters else "measurement"
                 self.assertEqual(validated[key]["state_class"], expected)
@@ -186,7 +208,7 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(icon=key):
                 self.assertTrue(validated[key].get("icon", "").startswith("mdi:"))
         self.assertEqual(validated["icon"], "mdi:hvac")
-        for key in helper_comfoair["number"]:
+        for key in FAN_NUMBERS:
             self.assertNotIn("initial_value", validated[key])
             self.assertEqual(validated[key]["entity_category"], "config")
             self.assertTrue(validated[key]["disabled_by_default"])
@@ -216,20 +238,30 @@ class ConfigTests(unittest.TestCase):
                 self.assertFalse(validated[key].get("device_class"))
                 self.assertEqual(validated[key].get("unit_of_measurement"), unit)
 
-    def test_fan_limits(self):
+    def test_fan_limits_reject_bad_calibrations(self):
         """Reject unsupported limits and the formerly ignored initial_value."""
-        for options in (
-            {"min_value": 0},
-            {"max_value": 100},
-            {"step": 0.5},
-            {"min_value": 70, "max_value": 35},
-            {"initial_value": 50},
-        ):
+        cases = (
+            ({"min_value": 0}, "at least 15"),
+            ({"max_value": 100}, "at most 95"),
+            ({"step": 0.5}, "step"),
+            ({"min_value": 70, "max_value": 35}, "min_value must be less than max_value"),
+            ({"initial_value": 50}, "initial_value"),
+        )
+        for options, diagnostic in cases:
             with self.subTest(options=options):
-                result, _ = self.run_config(
-                    entities={"return_air_level_low": {"name": "Low", **options}}
+                output = self.assert_rejection(
+                    diagnostic, entities={"return_air_level_low": {"name": "Low", **options}}
                 )
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("return_air_level_low", output)
+
+    def test_fan_limits_accept_valid_narrower_bounds(self):
+        """A valid custom range is preserved rather than silently defaulted."""
+        options = {"min_value": 18, "max_value": 92, "step": 2}
+        validated = self.validated_climate(
+            entities={"supply_air_level_medium": {"name": "Med", **options}}
+        )
+        number = validated["supply_air_level_medium"]
+        self.assertEqual({key: number[key] for key in options}, options)
 
     def test_invalid_uart(self):
         """Invalid UART settings fail before compilation with useful errors."""
@@ -243,15 +275,13 @@ class ConfigTests(unittest.TestCase):
         ]
         for uart, message in cases:
             with self.subTest(uart=uart):
-                result, _ = self.run_config(uart=uart)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, result.stdout + result.stderr)
+                self.assert_rejection(message, uart=uart)
 
     def test_proxy_uart(self):
         """A valid second UART generates the proxy setter."""
         result, generated = self.run_config(proxy={}, generate=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("set_proxy_uart_component(", generated)
+        self.assertRegex(generated, r"\bcomfoair_id->set_proxy_uart_component\(uart_proxy\)")
 
     def test_invalid_proxy_uart(self):
         """The display UART needs 9600 8N1 with RX and TX, on its own UART."""
@@ -266,10 +296,7 @@ class ConfigTests(unittest.TestCase):
         ]
         for proxy, message in cases:
             with self.subTest(proxy=proxy):
-                result, _ = self.run_config(proxy=proxy)
-                output = result.stdout + result.stderr
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(message, output)
+                output = self.assert_rejection(message, proxy=proxy)
                 if "use" not in proxy:
                     self.assertIn("comfoair proxy_uart", output)
 

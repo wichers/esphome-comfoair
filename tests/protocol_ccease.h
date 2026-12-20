@@ -1,6 +1,6 @@
 #pragma once
 
-#include "protocol_test.h"
+#include "protocol_support.h"
 
 inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate_ack)
 {
@@ -48,7 +48,11 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
          "unexpected panel ACK timing");
 
   // Drive the real timeout/drain path without a 500 ms wall-clock sleep.
-  component.bus_busy_since_ = esphome::millis() - 600;
+  test_clock::advance(500);
+  component.loop();
+  expect(unit.output == (immediate_ack ? ack : std::vector<uint8_t>{}),
+         "panel ACK arrived before the transaction timeout elapsed");
+  test_clock::advance(1);
   component.loop();
   component.loop();
   expect(unit.output == ack && display.output.empty() && component.bus_owner_ == idle,

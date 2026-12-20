@@ -1,6 +1,6 @@
 #pragma once
 
-#include "protocol_test.h"
+#include "protocol_support.h"
 
 // Opt-in hardware-free acceptance checks for status recovery and bypass state.
 inline bool check_status_recovery(bool reconnect)
@@ -34,9 +34,8 @@ inline bool check_status_recovery(bool reconnect)
     // Start from confirmed status, then simulate a real silence timeout.
     if (!component.parseRxMessage_(status) || size.active_index().value_or(9) != 0)
       return false;
-    component.last_valid_response_ = millis() - 2000;
-    component.last_health_check_ = millis() - 1000;
-    component.check_communication_();
+    test_clock::advance(2000);
+    component.loop();
     if (connected.state || component.set_unit_size(2))
       return false;
   }
@@ -44,8 +43,8 @@ inline bool check_status_recovery(bool reconnect)
   // cases good temperature data demonstrates that the transport is online.
   if (!component.parseRxMessage_(temps))
     return false;
-  component.last_health_check_ = millis() - 1000;
-  component.check_communication_();
+  test_clock::advance(1000);
+  component.loop();
   if (!connected.state)
     return false;
   int status_requests = 0;
