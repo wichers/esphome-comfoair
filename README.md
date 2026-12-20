@@ -26,9 +26,10 @@ integration](https://github.com/remmob/comfoair).
 
 Port of the ComfoAir protocol to ESPHome.io firmware, which is supported by external_components.
 
-The component sends one protocol request every two seconds. After the initial
-version/status requests, the regular ten-request sensor cycle completes roughly
-every 20 seconds.
+The component schedules one request every two seconds. After the initial
+version/status requests, the regular ten-slot sensor cycle takes roughly 20
+seconds. While unit status is missing, an extra slot retries it without
+replacing telemetry polls.
 
 Ready-to-adapt MQTT/web-server examples are included for `esp32-s3-devkitc-1`
 and `wemos_d1_mini32` boards. They intentionally leave the Home Assistant
@@ -36,7 +37,7 @@ native API disabled. Copy `secrets.example.yaml` to `secrets.yaml` and replace
 every placeholder with installation-specific values. Generate an API encryption
 key with `openssl rand -base64 32` when using the native API examples.
 
-Installation examples target **v1.1.0**. Use them after that release is published;
+Installation examples target **v1.2.0**. Use them after that release is published;
 for development use a local component source as shown in `tests/`. A tag selects
 component source, not a universal firmware image: board, pins, flash/PSRAM and
 credentials must match your hardware.
@@ -48,7 +49,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/wichers/esphome-comfoair
-      ref: v1.1.0
+      ref: v1.2.0
     refresh: never
     components: [comfoair]
 ```
