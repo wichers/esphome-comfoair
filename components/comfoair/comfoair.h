@@ -41,7 +41,7 @@ static const uint8_t MAX_MESSAGE_SIZE = 70U;
 static const uint8_t MAX_PROTOCOL_DATA_SIZE = (MAX_MESSAGE_SIZE - 9U) / 2U;
 
 static const char *TAG = "comfoair";
-static constexpr char COMFOAIR_COMPONENT_VERSION[] = "1.2.0";
+static constexpr char COMFOAIR_COMPONENT_VERSION[] = "1.2.1";
 
 class ComfoAirComponent;
 
