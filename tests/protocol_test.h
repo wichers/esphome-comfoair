@@ -25,8 +25,8 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
   CHECK(esphome::App.get_text_sensors().size() == 1);
   CHECK(*esphome::App.get_text_sensors().begin() == &version);
   CHECK(!version.has_state());
-  // on_boot runs this suite before the host UART opens. Test the real
-  // generated component setup against a UART with no connected device.
+  // on_boot runs this suite before ComfoAir setup. Test the real generated
+  // component setup against a UART with no connected device.
   static TestUART uart;
   component.set_uart_parent(&uart);
   component.setup();
