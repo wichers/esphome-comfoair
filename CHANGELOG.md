@@ -10,6 +10,13 @@ component changes; ESPHome itself has a separate version.
 - Optional `climate_temperature_source` to display supply-air temperature (T2)
   on the climate entity. Return-air temperature (T3) remains the default (#108).
 
+### Fixed
+
+- Retry missing unit status after startup or serial reconnect without stopping
+  normal polling.
+- Report the unit's undefined bypass position as unknown instead of 255% and open.
+- Prevent a fan calibration write from replaying earlier, unconfirmed settings.
+
 ## [1.1.0]
 
 ### Added
