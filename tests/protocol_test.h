@@ -757,6 +757,90 @@ inline void run_control_tests()
   CHECK(motor_uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_GET_VALVE_STATUS, 0, 0xBA, 7, 0x0F}));
 }
 
+inline void run_status_recovery_tests()
+{
+  using namespace esphome;
+  for (const bool reconnect : {false, true})
+  {
+    TestUART uart;
+    TestComfoAir component;
+    sensor::Sensor enthalpy;
+    component.set_uart_parent(&uart);
+    component.set_enthalpy_temperature(&enthalpy);
+    component.set_communication_timeout(1000);
+    component.setup();
+    auto poll = [&]()
+    {
+      uart.output.clear();
+      component.update();
+      return uart.output.size() >= 4 ? int(uart.output[3]) : -1;
+    };
+    auto feed = [&](uint8_t command, std::initializer_list<uint8_t> payload)
+    {
+      std::vector<uint8_t> message{0, command, uint8_t(payload.size())};
+      message.insert(message.end(), payload.begin(), payload.end());
+      CHECK(component.parseRxMessage_(message.data()));
+    };
+    auto status = [&]() { feed(RES_GET_STATUS, {1, 1, 1, 1, 0x47, 0, 0, 0, 0, 1, 0}); };
+
+    for (int i = 0; i < 10; ++i)
+    {
+      const int command = poll();
+      if (i == 9)
+        CHECK(command == CMD_GET_STATUS);
+    }
+    if (reconnect)
+    {
+      status();
+      feed(RES_GET_SENSOR_DATA, {80});
+      CHECK(enthalpy.state == 20);
+      component.last_valid_response_ = millis() - 2000;
+      component.last_health_check_ = millis() - 1000;
+      component.check_communication_();
+      CHECK(std::isnan(enthalpy.state));
+    }
+
+    // A user command still gets its immediate readback while status is missing.
+    component.set_comfort_temperature(21.5f);
+    CHECK(poll() == CMD_GET_TEMPERATURES);
+
+    // Keep dropping status replies for two sweeps; regular telemetry must continue.
+    int status_reads = 0;
+    int temperature_reads = 0;
+    for (int i = 0; i < 22; ++i)
+    {
+      const int command = poll();
+      if (command == CMD_GET_STATUS)
+        ++status_reads;
+      if (command == CMD_GET_TEMPERATURES)
+      {
+        ++temperature_reads;
+        feed(RES_GET_TEMPERATURES, {82, 42, 62, 84, 86, 0x0F, 88, 90, 92});
+      }
+      if (command == CMD_GET_SENSOR_DATA)
+        feed(RES_GET_SENSOR_DATA, {80});
+    }
+    CHECK(status_reads == 2 && temperature_reads == 2);
+    CHECK(std::isnan(enthalpy.state) && !component.set_unit_size(2));
+
+    // The next status reply restores both enthalpy and the unit-size baseline.
+    bool recovered = false;
+    for (int i = 0; i < 22; ++i)
+    {
+      const int command = poll();
+      if (command == CMD_GET_STATUS)
+      {
+        CHECK(!recovered);
+        status();
+        recovered = true;
+      }
+      if (command == CMD_GET_SENSOR_DATA)
+        feed(RES_GET_SENSOR_DATA, {80});
+    }
+    CHECK(recovered && enthalpy.state == 20 && component.set_unit_size(2));
+  }
+}
+
 inline void run_protocol_tests()
 {
   using namespace esphome::comfoair;
@@ -856,6 +940,7 @@ inline void run_protocol_tests()
   run_decoder_tests();
   run_proxy_tests();
   run_control_tests();
+  run_status_recovery_tests();
   std::puts("ComfoAir protocol and decoder tests passed");
 }
 

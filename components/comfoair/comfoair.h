@@ -301,6 +301,11 @@ public:
     case 9:
       get_time_delay_();
       break;
+    case 10:
+      // Retry a missing status once per sweep without delaying regular telemetry.
+      if (!this->status_payload_valid_)
+        write_command_(CMD_GET_STATUS, nullptr, 0);
+      break;
     default:
       ESP_LOGI(TAG, "Component update: %d", update_counter_);
       break;
@@ -312,7 +317,7 @@ public:
     }
 
     update_counter_++;
-    if (update_counter_ > 9) // num_update_counter_elements_
+    if (update_counter_ > 10 || (update_counter_ == 10 && this->status_payload_valid_))
     {
       update_counter_ = 0;
     }
