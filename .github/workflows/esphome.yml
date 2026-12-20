@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        esphome: ["2026.8.1", "2026.10.0", "2026.11.0"]
+        esphome: ["2026.10.0", "2026.11.0", "2026.12.1"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        esphome: ["2026.8.1", "2026.10.0", "2026.11.0"]
+        esphome: ["2026.10.0", "2026.11.0", "2026.12.1"]
         config: [esp32-s3, esp32, esp32-arduino, esp8266, minimal]
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +98,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install esphome==2026.10.0
+      - run: python -m pip install esphome==2026.12.1
       - run: esphome compile tests/protocol.yaml
       - working-directory: tests/.esphome/build/comfoair-protocol
         env:

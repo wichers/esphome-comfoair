@@ -5,17 +5,35 @@ component changes; ESPHome itself has a separate version.
 
 ## [Unreleased]
 
+## [1.2.0]
+
 ### Added
 
-- Optional `climate_temperature_source` to display supply-air temperature (T2)
-  on the climate entity. Return-air temperature (T3) remains the default (#108).
+- Optional `climate_temperature_source: supply_air` to display supply-air
+  temperature (T2) on the climate entity. Return-air temperature (T3) remains
+  the default. The comfort setpoint is unchanged (#108).
+- A reproducible software test runner for configurations, firmware compilation
+  and native checks. The expanded native suite uses fake UARTs, a deterministic
+  clock, and address and undefined-behavior sanitizers.
 
 ### Fixed
 
 - Retry missing unit status after startup or serial reconnect without stopping
-  normal polling.
-- Report the unit's undefined bypass position as unknown instead of 255% and open.
-- Prevent a fan calibration write from replaying earlier, unconfirmed settings.
+  normal polling. Size changes still require a confirmed status response.
+- Treat the unit's undefined bypass position (`0xFF`) as unknown: no 255%
+  reading and no false open state.
+- Preserve the latest confirmed fan calibration when applying edits. After
+  transmission, another edit or Sync is blocked until fresh readback; queued
+  proxy edits can merge without overwriting untouched settings.
+
+### Validation
+
+- Configuration and firmware CI covers ESPHome 2026.10.0, 2026.11.0 and
+  2026.12.1. The native protocol suite and the development environment use
+  2026.12.1.
+- CC Ease reply and ACK timing are characterized with synthetic traffic in
+  the lab only. There is no change to proxy reply matching or new hardware
+  verification for this release.
 
 ## [1.1.0]
 

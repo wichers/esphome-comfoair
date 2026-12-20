@@ -64,8 +64,9 @@ Wire fixtures are synthetic and use an independent test encoder; literal byte
 sequences anchor it to known examples. Failed native assertions show the case
 name, file, line, and condition, even with `NDEBUG`.
 
-The host harness targets ESPHome 2026.10.0's UART C++ API. Configuration and
-firmware CI separately target 2026.8.1, 2026.10.0, and 2026.11.0, covering ESP32-S3/ESP-IDF,
+The host harness runs against the ESPHome version pinned in `requirements-dev.txt`
+(2026.12.1). Configuration and firmware CI cover 2026.10.0, 2026.11.0, and
+2026.12.1 on ESP32-S3/ESP-IDF,
 ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal configuration.
 All fixtures use local component sources, so CI tests the PR rather than master.
 The build job fails on a deprecated `check_uart_settings` warning and retains

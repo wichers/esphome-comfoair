@@ -1,41 +1,42 @@
-# v1.1.0
+# v1.2.0
 
-Climate fixes, Home Assistant entity metadata improvements, and automatic
-version-gated releases for the ComfoAir ESPHome external component.
+The climate display can use supply-air temperature, and the component handles
+missing status, unknown bypass position and fan calibration readback more reliably.
 
 ## Changes and migration
 
-- The climate HVAC mode is always **Fan only**; **Quiet** selects Absent.
-  Fans continue at their configured absent percentages. Update automations and
-  dashboards that use HVAC mode `off` or fan mode `off` to `fan_only` and `quiet`.
-- Target temperature stays unknown until readback; comfort temperature commands
-  round to the nearest 0.5°C. Unit versions are logged when replies arrive.
-- Entity names use standard ESPHome validation. Entities gain appropriate icons,
-  device classes and diagnostic categories; YAML overrides still take precedence.
-- Operating-hour counters use `total_increasing`; prior statistics remain intact.
-- `filter_warning_weeks` uses `w`. Resolve Home Assistant's Repairs prompt by
-  updating the historic unit (1 `weeks` = 1 `w`).
-- A change to `VERSION` on master now builds and publishes a release after CI.
+- **Optional supply-air temperature.** Set `climate_temperature_source: supply_air`
+  under `comfoair` to display T2 on the climate entity. T3 (return air) remains
+  the default. The comfort setpoint is unchanged; if the selected reading is
+  absent, the climate temperature is unknown rather than using the other sensor.
+- **Status recovery.** Missing unit status is retried after startup or a serial
+  reconnect while regular telemetry continues. Installer-size changes remain
+  blocked until valid status is received.
+- **Unknown bypass.** The unit's `0xFF` sentinel no longer shows as 255% and
+  open. The percentage is unknown and the open/closed state is invalidated.
+- **Fan calibration.** Writes keep untouched values from the latest confirmed
+  settings. After a write is sent, wait for a fresh readback before another
+  edit or Sync. Edits still waiting in the proxy queue can be combined.
 
-Read [the changelog](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md)
-and [control behavior](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/doc/controls.md)
-for details and migration guidance.
+Other than the component tag, no YAML change is needed when upgrading from
+v1.1.0 unless you want T2.
+The [changelog](https://github.com/wichers/esphome-comfoair/blob/v1.2.0/CHANGELOG.md)
+and [controls guide](https://github.com/wichers/esphome-comfoair/blob/v1.2.0/doc/controls.md)
+cover configuration and earlier migrations.
 
 ## Validation and limits
 
-For v1.1.0, the release workflow required the ESPHome 2026.8.1/2026.10.0 checks,
-including firmware compilation for ESP32-S3/ESP-IDF, ESP32/ESP-IDF,
-ESP32/Arduino and ESP8266, plus the native protocol harness. These are software
-checks, not physical-device verification.
+Release CI validates configurations and builds ESP32-S3 (ESP-IDF), ESP32
+(ESP-IDF and Arduino), ESP8266 and a minimal fixture against ESPHome 2026.10.0,
+2026.11.0 and 2026.12.1. The native regression suite targets 2026.12.1 and uses
+fake UARTs and a deterministic clock to check framing, decoders, proxy timing
+and control readback under address and undefined-behavior sanitizers.
 
-No new hardware validation is claimed for 1.1.0. Historical 1.0.0 smoke tests on
-ComfoAir 350 with ESP32-S3/ESP-IDF and ESPHome 2026.10.1 confirmed polling,
-communication, Absent-mode control and missing enthalpy-sensor handling. The
-unit firmware was unknown; captures lasted approximately 81 and 73 seconds.
-See [recorded evidence](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/doc/hardware.md).
+The CC Ease investigation adds a test-only characterization of synthetic
+replies and ACK timing; it does not change proxy reply matching. This release
+has no new physical-device validation. Wall-controller operation, physical
+serial-disconnect recovery, installer writes and long-term operation remain
+unverified for v1.2.0. See the [hardware evidence and capture checklist](https://github.com/wichers/esphome-comfoair/blob/v1.2.0/doc/hardware.md).
 
-**Hardware-unverified for 1.1.0:** changes in this release, wall-controller proxy,
-serial-disconnect recovery, installer/reset controls and long-term operation.
-
-Install at `ref: v1.1.0`, then rebuild and upload using your own board, UART pins
-and secrets. No universal firmware binary is provided.
+Install from `ref: v1.2.0` with `refresh: never`. Rebuild using your own board,
+UART pins and secrets. No universal firmware binary is provided.

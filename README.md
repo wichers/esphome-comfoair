@@ -26,9 +26,10 @@ integration](https://github.com/remmob/comfoair).
 
 Port of the ComfoAir protocol to ESPHome.io firmware, which is supported by external_components.
 
-The component sends one protocol request every two seconds. After the initial
-version/status requests, the regular ten-request sensor cycle completes roughly
-every 20 seconds.
+The component schedules one request every two seconds. After the initial
+version/status requests, the regular ten-slot sensor cycle takes roughly 20
+seconds. While unit status is missing, an extra slot retries it without
+replacing telemetry polls.
 
 Ready-to-adapt MQTT/web-server examples are included for `esp32-s3-devkitc-1`
 and `wemos_d1_mini32` boards. They intentionally leave the Home Assistant
@@ -36,7 +37,7 @@ native API disabled. Copy `secrets.example.yaml` to `secrets.yaml` and replace
 every placeholder with installation-specific values. Generate an API encryption
 key with `openssl rand -base64 32` when using the native API examples.
 
-Installation examples target **v1.1.0**. Use them after that release is published;
+Installation examples target **v1.2.0**. Use them after that release is published;
 for development use a local component source as shown in `tests/`. A tag selects
 component source, not a universal firmware image: board, pins, flash/PSRAM and
 credentials must match your hardware.
@@ -48,7 +49,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/wichers/esphome-comfoair
-      ref: v1.1.0
+      ref: v1.2.0
     refresh: never
     components: [comfoair]
 ```
@@ -266,11 +267,12 @@ Checkout https://github.com/wichers/lovelace-comfoair and follow the instruction
 ## ESPHome compatibility and development
 
 The [CI workflow](.github/workflows/esphome.yml) tests configurations and builds
-firmware on ESPHome **2026.8.1**, **2026.10.0** and **2026.11.0**. Each version
+firmware on ESPHome **2026.10.0**, **2026.11.0** and **2026.12.1**. Each version
 builds five fixtures: ESP32-S3 (ESP-IDF), ESP32 (ESP-IDF), ESP32 (Arduino),
 ESP8266, and a minimal configuration. The native protocol harness runs on
-**2026.10.0** only. The separate weekly latest-stable check runs the configuration
-suite and builds only the ESP32-S3 fixture, not the full matrix. These are
+**2026.12.1**. The separate weekly latest-stable check runs the configuration
+suite and builds only the ESP32-S3 fixture, not the full matrix. The matrix
+shows what CI tests; it does not set a minimum ESPHome version. These are
 software checks, not tests of a physical ventilation unit.
 
 The component requires a dedicated bidirectional UART at **9600 baud, 8 data

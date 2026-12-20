@@ -1,8 +1,7 @@
 # Versioned releases
 
-`VERSION` starts at **1.0.0**. The earlier `1.1.0` example strings were not
-published releases and do not establish a release history. Tags and GitHub
-Releases are the public component versions; ESPHome has its own version.
+The first tagged component release was **v1.0.0**. Tags and GitHub Releases
+are the public component versions; ESPHome has its own version.
 
 Use patch releases for fixes, minor releases for compatible additions, and major
 releases for breaking YAML/entity contracts. Never move or overwrite a published
@@ -15,7 +14,7 @@ metadata. For untagged development builds also record the Git commit.
 1. Make a focused PR updating `VERSION`, the component version in `dump_config`,
    every example's project version and source `ref`, `CHANGELOG.md`,
    `RELEASE_NOTES.md`. Run
-   `python .github/scripts/check_release.py 1.1.0` with the actual version.
+   `python .github/scripts/check_release.py 1.2.0` with the actual version.
 2. Require all ESPHome workflow jobs to pass, review migration notes and merge
    the release's fixes. A repository administrator should configure a branch
    rule requiring these checks and PR review; this cannot be configured by a
@@ -53,13 +52,13 @@ prepare a new version on the latest master; published tags are never moved.
 
 ## Installation and rollback
 
-Normal installations use `source.ref: v1.1.0` and `refresh: never`, replacing
-the version only when deliberately upgrading. Development uses a local source
-or an explicitly chosen branch. Source changes do not upload firmware by
-themselves. To roll back after a later release, select the previous published
-tag, rebuild with its tested ESPHome version, and upload using the same device
-settings. Before the first release there is no previous published tag; retain
-your known-good installation YAML, source revision and firmware backup.
+Normal installations use the published tag (e.g. `source.ref: v1.2.0`) with
+`refresh: never`, replacing the version only when deliberately upgrading.
+Development uses a local source or an explicitly chosen branch. Source changes
+do not upload firmware by themselves. To roll back, select the previous
+published tag, rebuild with its tested ESPHome version and upload using the same
+device settings. Retain your known-good installation YAML, source revision and
+firmware backup.
 
 Read unit/statistics and control behavior changes before upgrades. Binary/text
 readings remain last-known during outages, so automations must gate them on the
