@@ -1,14 +1,36 @@
 # Tests
 
-Run from the repository root with ESPHome installed:
+From the repository root, create a Python 3.12 virtual environment and use the
+same ESPHome version as the native CI job. The native build requires a local
+C++ toolchain with AddressSanitizer and UndefinedBehaviorSanitizer (e.g. clang
+on macOS, g++ on Linux). The first build can download toolchains or packages.
 
 ```sh
-python -m unittest discover -s tests -v
-esphome config tests/esp32-s3.yaml
-esphome compile tests/esp32-s3.yaml
-esphome compile tests/protocol.yaml
-tests/.esphome/build/comfoair-protocol/.pioenvs/comfoair-protocol/program
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+sh tests/lab.sh              # Python suite, 5 YAML fixtures, and native fake-UART tests
+sh tests/lab.sh config       # Python tests and 5 YAML fixtures only
+sh tests/lab.sh native       # native fake-UART suite only
+sh tests/lab.sh compile esp32-s3  # compile a firmware image, never upload
+sh tests/lab.sh diagnose     # intentionally fails while known regressions remain
 ```
+
+The compile targets are `esp32-s3` (default), `esp32`, `esp32-arduino`,
+`esp8266`, and `minimal`. None of the commands connects to a device. Native
+checks run with ASan and UBSan; leak detection is disabled like in CI.
+
+The opt-in diagnostics exercise the production component using a fake UART:
+
+- Drop the initial status reply, or establish a good baseline and then time out.
+  Return valid temperature data to confirm reconnection. During the next 30
+  poll slots, expect the component to request status again and accept a simulated
+  size change **only after** receiving the fresh baseline.
+- Start with a closed bypass, then return the documented undefined byte `0xFF`.
+  The percentage and open/closed state should be unknown, not 255% and open.
+
+The diagnostics print each outcome and exit nonzero if any case fails. They
+are separate from `check`, not silent expected failures.
 
 The Python tests invoke the real ESPHome CLI in temporary directories. They
 cover issue #97 (no implicit size select), explicit name/ID-only selects,
@@ -60,7 +82,7 @@ device-confirmed unit size, communication timeout/recovery, and motor-current-on
 polling. Invalid numeric commands are rejected before encoding.
 
 The host harness targets ESPHome 2026.10.0's UART C++ API. Configuration and
-firmware CI separately target 2026.8.1 and 2026.10.0, covering ESP32-S3/ESP-IDF,
+firmware CI separately target 2026.8.1, 2026.10.0, and 2026.11.0, covering ESP32-S3/ESP-IDF,
 ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal configuration.
 All fixtures use local component sources, so CI tests the PR rather than master.
 The build job fails on a deprecated `check_uart_settings` warning and retains

@@ -5,10 +5,13 @@ esphome:
     - -fno-omit-frame-pointer
   includes:
     - protocol_test.h
+    - protocol_diagnostics.h
   on_boot:
     priority: 800
     then:
       - lambda: |-
+          if (std::getenv("COMFOAIR_LAB_DIAGNOSTICS") != nullptr)
+            exit(run_protocol_diagnostics());
           run_protocol_tests();
           exit(0);
 host:

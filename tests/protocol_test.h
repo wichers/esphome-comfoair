@@ -396,7 +396,10 @@ inline void run_decoder_tests()
   CHECK(outside.state == 1 && supply.state == 11 && returning.state == 22);
   CHECK(exiting.state == 23 && ewt.state == 24 && reheating.state == 25 && hood.state == 26);
   decode(RES_GET_TEMPERATURES, {80, 0, 0, 0, 0, 0, 0, 0, 0});
-  CHECK(outside.state == 1 && returning.state == 22); // Presence mask gates updates.
+  CHECK(outside.state == 1 && returning.state == 22); // Standalone sensors retain the last reading.
+  CHECK(std::isnan(component.current_temperature));   // Climate marks an absent return sensor unknown.
+  decode(RES_GET_TEMPERATURES, {82, 42, 62, 86, 86, 0x04, 88, 90, 92});
+  CHECK(returning.state == 23 && component.current_temperature == 23);
 
   sensor::Sensor return_level, supply_level, ventilation;
   binary_sensor::BinarySensor supply_active;

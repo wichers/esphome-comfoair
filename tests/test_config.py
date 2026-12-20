@@ -78,13 +78,25 @@ class ConfigTests(unittest.TestCase):
         result, generated = self.run_config(generate=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-        # Preserve the entity name and object ID across ESPHome versions.
-        self.assertRegex(
-            generated,
-            r"App\.register_climate\(comfoair_id, "
-            r'(?:"ComfoAir"|ESPHOME_PSTR\("ComfoAir"\)), '
-            r"1682560679,",
-        )
+        # Older ESPHome registers the climate at runtime; newer codegen uses a
+        # static climate list. Both must expose this component under its given name.
+        if "esphome::Application::configure_climate(" in generated:
+            self.assertRegex(
+                generated,
+                r"esphome::Application::configure_climate\(comfoair_id, "
+                r'ESPHOME_PSTR\("ComfoAir"\),',
+            )
+            self.assertRegex(
+                generated,
+                r"APP_CLIMATE_LIST[^;\n]*= \{[^;\n]*comfoair__comfoair_id__pstorage",
+            )
+        else:
+            self.assertRegex(
+                generated,
+                r"App\.register_climate\(comfoair_id, "
+                r'(?:"ComfoAir"|ESPHOME_PSTR\("ComfoAir"\)), '
+                r"1682560679,",
+            )
         self.assertNotIn("set_name(", generated)
 
         # Like other entities, the climate may be ID-only (internal).
