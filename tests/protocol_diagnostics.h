@@ -2,7 +2,7 @@
 
 #include "protocol_test.h"
 
-// Hardware-free acceptance checks, opt-in while the documented behaviors are broken.
+// Opt-in hardware-free acceptance checks for status recovery and bypass state.
 inline bool check_status_recovery(bool reconnect)
 {
   using namespace esphome;

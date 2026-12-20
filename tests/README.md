@@ -13,7 +13,7 @@ sh tests/lab.sh              # Python suite, 5 YAML fixtures, and native fake-UA
 sh tests/lab.sh config       # Python tests and 5 YAML fixtures only
 sh tests/lab.sh native       # native fake-UART suite only
 sh tests/lab.sh compile esp32-s3  # compile a firmware image, never upload
-sh tests/lab.sh diagnose     # intentionally fails while known regressions remain
+sh tests/lab.sh diagnose     # focused checks for status recovery and undefined bypass
 sh tests/lab.sh ccease       # characterize the CC Ease reply and ACK path with fake UARTs
 ```
 
