@@ -885,13 +885,18 @@ protected:
     }
     case RES_GET_VALVE_STATUS:
     {
+      // 0xFF means unknown, not fully open.
+      const uint8_t bypass = msg_data[0];
       if (bypass_valve != nullptr)
       {
-        bypass_valve->publish_state(msg_data[0]);
+        bypass_valve->publish_state(bypass == 0xFF ? NAN : bypass);
       }
       if (bypass_valve_open != nullptr)
       {
-        bypass_valve_open->publish_state(msg_data[0] != 0);
+        if (bypass == 0xFF)
+          bypass_valve_open->invalidate_state();
+        else
+          bypass_valve_open->publish_state(bypass != 0);
       }
       // Value 2 means unknown; do not publish it as a false closed state.
       if (preheating_state != nullptr && msg_data[1] <= 1)

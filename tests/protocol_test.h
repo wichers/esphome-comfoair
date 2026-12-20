@@ -342,11 +342,21 @@ inline void run_decoder_tests()
   component.preheating_state = &preheat_open;
   component.motor_current_bypass = &bypass_current;
   component.motor_current_preheating = &preheat_current;
+  decode(RES_GET_VALVE_STATUS, {0xFF, 0, 8, 21});
+  CHECK(std::isnan(bypass.state) && !bypass_open.has_state());
+  CHECK(preheat_open.has_state() && !preheat_open.state);
+  CHECK(bypass_current.state == 8 && preheat_current.state == 21);
   decode(RES_GET_VALVE_STATUS, {100, 1, 12, 34});
-  CHECK(bypass.state == 100 && bypass_open.state && preheat_open.state);
+  CHECK(bypass.state == 100 && bypass_open.has_state() && bypass_open.state && preheat_open.state);
   CHECK(bypass_current.state == 12 && preheat_current.state == 34);
+  decode(RES_GET_VALVE_STATUS, {0xFF, 2, 10, 13});
+  CHECK(std::isnan(bypass.state) && !bypass_open.has_state());
+  CHECK(bypass_current.state == 10 && preheat_current.state == 13);
+  decode(RES_GET_VALVE_STATUS, {45, 2, 5, 6});
+  CHECK(bypass.state == 45 && bypass_open.has_state() && bypass_open.state);
   decode(RES_GET_VALVE_STATUS, {0, 2, 0, 0});
-  CHECK(!bypass_open.state && preheat_open.state); // Unknown must not become closed.
+  CHECK(bypass.state == 0 && bypass_open.has_state() && !bypass_open.state);
+  CHECK(preheat_open.state); // Unknown preheating must not become closed.
 
   sensor::Sensor factor, step, correction;
   binary_sensor::BinarySensor summer;
