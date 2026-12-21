@@ -270,6 +270,12 @@ Checkout https://github.com/wichers/lovelace-comfoair and follow the instruction
 of this component. It does not install firmware. The optional version sensor
 requires v1.2.1 or later; earlier versions can use a manual helper without reflashing.
 
+## Read a CC Ease display without sending commands
+
+Use the separate [`cc_ease_display` text sensor](doc/cc-ease-display.md) to mirror
+received display data from a dedicated RX-only tap. It does not need `comfoair`
+or `proxy_uart` and does not send anything to the unit or replace the wall panel.
+
 ## ESPHome compatibility and development
 
 The [CI workflow](.github/workflows/esphome.yml) tests configurations and builds

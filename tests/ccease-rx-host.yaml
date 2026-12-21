@@ -1,0 +1,29 @@
+esphome:
+  name: ccease-rx-host
+  build_flags:
+    - -fsanitize=address,undefined
+    - -fno-omit-frame-pointer
+  includes:
+    - ccease_rx_test.h
+  on_boot:
+    priority: 800
+    then:
+      - lambda: |-
+          check_cc_ease_receive_only(*display_raw);
+          exit(0);
+host:
+logger:
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [cc_ease_display]
+uart:
+  id: display_tap
+  port: /dev/null
+  baud_rate: 9600
+text_sensor:
+  - platform: cc_ease_display
+    id: display_raw
+    name: CC Ease Display Raw
+    uart_id: display_tap

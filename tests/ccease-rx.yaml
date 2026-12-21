@@ -1,0 +1,21 @@
+esphome:
+  name: ccease-rx
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+logger:
+  baud_rate: 0
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [cc_ease_display]
+uart:
+  id: display_tap
+  rx_pin: GPIO18
+  baud_rate: 9600
+text_sensor:
+  - platform: cc_ease_display
+    name: CC Ease Display Raw
+    uart_id: display_tap

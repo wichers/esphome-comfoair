@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         esphome: ["2026.10.0", "2026.11.0", "2026.12.1"]
-        config: [esp32-s3, esp32, esp32-arduino, esp8266, minimal]
+        config: [esp32-s3, esp32, esp32-arduino, esp8266, minimal, ccease-rx]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -105,6 +105,12 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: halt_on_error=1
         run: .pioenvs/comfoair-protocol/program
+      - run: esphome compile tests/ccease-rx-host.yaml
+      - working-directory: tests/.esphome/build/ccease-rx-host
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1
+        run: .pioenvs/ccease-rx-host/program
 
   latest-stable:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

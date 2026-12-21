@@ -44,6 +44,16 @@ matching; a third case checks exact forwarding of ten display-like bytes,
 including an escaped `0x07`, in a synthetic `0x3C` frame. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
 for what would confirm the exchange on a real unit.
 
+The separate receive-only display sensor has its own test. It exercises the
+production component with fake UART input and asserts that it never writes.
+Only compilation and local replay run; nothing is uploaded.
+
+```sh
+python -m esphome config tests/ccease-rx.yaml
+python -m esphome compile tests/ccease-rx-host.yaml
+(cd tests/.esphome/build/ccease-rx-host && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 .pioenvs/ccease-rx-host/program)
+```
+
 ## What runs and what it proves
 
 | Tests | Contract |
