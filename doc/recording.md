@@ -32,8 +32,7 @@ Every option can be left out. The recorder is built only if you use one of them,
 or one of the values it hears itself: `panel_room_temperature`, `panel_clock`, `panel_version`,
 `panel_key`, `rf_telegram`, `combiflow_exhaust_level` and `combiflow_filter_full`. It takes about
 5 kB of memory, or 8 kB when it hears the panel as well, and for a moment up to about 24 kB if very many messages change at once.
-All its lists have a limit, so it does not fill the memory over time. An ESP8266 needs
-about 5 kB more, because it keeps the texts in RAM.
+An ESP8266 needs about 5 kB more, because it keeps the texts in RAM.
 
 The recorder only listens; the one exception is the full readout, which sends
 requests that change nothing. It keeps its data in memory until the next
@@ -56,14 +55,16 @@ not try unknown requests, because one of them could change something.
 
 ```
 Reading all data from the unit
+...
 Read 6A firmware version [13] 01 28 20 43 41 31 36 30 20 20 20 20 20 | CA160 v1.40 b32
 ...
 Read AA cooling unit status: no answer
+...
 Readout finished: 22 of 23 requests answered
 ```
 
 "No answer" means that the unit does not know the request, or that the request
-or the reply got lost both times. Press the button again to tell. With a wall
+or the reply got lost both times. Press the button again to find out which. With a wall
 panel on the line one request goes into each of its pauses, so the readout takes
 some seconds.
 
@@ -98,9 +99,9 @@ the options above is set.
   received, at most the first 40 bytes, with the time since the ESP's last frame
   to the unit. The component ignores them and asks again.
 
-ESPHome drops lines when the connection is too slow. To check a recording, press
-`frame_catalogue` before and after it: a message must have as many lines in
-between as its number has grown.
+ESPHome drops lines when the connection is too slow. To check a recording of
+**All frames**, press `frame_catalogue` before and after it: each message must
+have as many lines in between as its number has grown.
 
 ## Catalogue
 
@@ -144,7 +145,9 @@ itself. It does not hear the panel. Its messages (key presses, clock, received
 radio telegrams) are recorded in one of two ways:
 
 - With `proxy_uart` the panel is connected through the ESP, which receives
-  everything it sends. Nothing else is needed.
+  everything it sends and passes it on. The two data wires of the panel no longer go to the unit, but to
+  the second channel of the MAX3232 or to a second adapter, and from there to two more pins of the ESP. Not
+  tested here.
 - With `tap_uart` the panel stays on the unit's terminals. Connect the RX pin of
   a second UART, through an RS232 level shifter, to the wire on which the panel
   sends. The ESP only listens there, so it cannot disturb the panel. The second
@@ -158,7 +161,7 @@ On some units that wire and pin 2 of the RJ45 socket, on which the ESP sends,
 there first. The recorder then leaves out the ESP's own frames, but counts its
 acknowledges as the panel's.
 
-No setting makes the panel audible without wiring. If you load a level, leave out the entry `uart_bus`: the
+If you load a level, leave out the entry `uart_bus`: the
 level has it already.
 
 ```yaml
@@ -177,6 +180,19 @@ comfoair:
   tap_uart: uart_tap
 ```
 
+For `proxy_uart` write this instead of `uart_tap` and `tap_uart`:
+
+```yaml
+uart:
+  - id: uart_proxy
+    rx_pin: GPIO18
+    tx_pin: GPIO19
+    baud_rate: 9600
+
+comfoair:
+  proxy_uart: uart_proxy
+```
+
 These options show the most useful values of a panel as entities. They need one of the two
 ways above:
 
@@ -192,7 +208,7 @@ comfoair:
     name: Panel key
 ```
 
-They work with a CC-Ease or CC-Luxe. What a ComfoSense sends has not been recorded yet.
+They are made for a CC-Ease or CC-Luxe, but nobody has tried them yet. What a ComfoSense sends has not been recorded yet.
 
 ## Radio
 

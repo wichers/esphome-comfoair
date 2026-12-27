@@ -8,7 +8,7 @@
 # below "comfoair:" in your own YAML is added, and wins over what stands here.
 
 esphome:
-  min_version: 2026.9.0 # older versions do not find the program beside this file
+  min_version: 2026.9.0 # older versions do not find the component beside this file
 
 substitutions:
   comfoair_rx: GPIO16
@@ -53,8 +53,8 @@ comfoair:
   error_status:
     name: Fault
 
-  # Two displays for each part: what the installer has set, and whether it is active now.
-  # They change nothing. For a part the unit does not have both stay off.
+  # Two entities for each part: what the installer has set, and whether it is active now.
+  # They change nothing. If the unit does not have a part, both stay off.
   bypass_present:
     name: Bypass installed
   bypass_valve_open:

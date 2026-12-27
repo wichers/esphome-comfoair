@@ -197,33 +197,27 @@ inline void run_accessory_request_tests()
       rig.component.update();
       const auto frame = rig.sent();
       if (!frame.empty() && frame[3] != CMD_GET_STATUS &&
-          (frame[3] == CMD_GET_SENSOR_DATA || rig.component.update_counter_ > 12 ||
-           rig.component.update_counter_ == 0))
+          (frame[3] == CMD_GET_SENSOR_DATA || rig.component.update_counter_ > 12 || rig.component.update_counter_ == 0))
         found.push_back(frame[3]);
       slots++;
     } while (rig.component.update_counter_ != 0 && slots < 40);
     found.push_back(slots);
     return found;
   };
-  // Mark the status as known: without it each round also asks for that.
-  const std::vector<uint8_t> status = {0, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0};
   {
     AccessoryRig rig;
-    rig.decode(RES_GET_STATUS, status);
     CHECK(requests(rig) == std::vector<uint8_t>({12}));
   }
   {
     AccessoryRig rig;
     sensor::Sensor sensor;
     rig.component.set_accessory(acc::AccessorySensor::ANALOG_INPUT_2, &sensor);
-    rig.decode(RES_GET_STATUS, status);
     CHECK(requests(rig) == std::vector<uint8_t>({CMD_GET_SENSOR_DATA, 12}));
   }
   {
     AccessoryRig rig;
     comfoair::ComfoAirSettingNumber number;
     rig.component.set_accessory(acc::AccessoryNumber::EWT_LOW_TEMPERATURE, &number);
-    rig.decode(RES_GET_STATUS, status);
     CHECK(requests(rig) == std::vector<uint8_t>({CMD_EWT_POST_HEATING, 13}));
   }
   {
@@ -239,11 +233,9 @@ inline void run_accessory_request_tests()
     rig.component.set_accessory(acc::AccessoryTextSensor::PREHEATING_HISTORY, &history);
     rig.component.set_accessory(acc::AccessoryTextSensor::KEY_STATUS, &key);
     rig.component.set_accessory(acc::AccessoryBinarySensor::RF_LEARNING_MODE, &learning);
-    rig.decode(RES_GET_STATUS, status);
-    CHECK(requests(rig) ==
-          std::vector<uint8_t>({CMD_GET_ANALOG_VALUES, CMD_GET_ANALOG_INPUTS, CMD_EWT_POST_HEATING,
-                                CMD_GET_COOLING_STATUS, CMD_GET_RF_STATUS, CMD_GET_LAST_8_TIMES_PREHEATING,
-                                CMD_GET_BUTTON_STATUS, 19}));
+    CHECK(requests(rig) == std::vector<uint8_t>({CMD_GET_ANALOG_VALUES, CMD_GET_ANALOG_INPUTS, CMD_EWT_POST_HEATING,
+                                                 CMD_GET_COOLING_STATUS, CMD_GET_RF_STATUS,
+                                                 CMD_GET_LAST_8_TIMES_PREHEATING, CMD_GET_BUTTON_STATUS, 19}));
   }
 }
 

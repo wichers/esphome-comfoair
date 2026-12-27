@@ -541,13 +541,6 @@ inline void run_decoder_tests()
     CHECK(uart.output == std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, level,
                                                uint8_t(0xAD + CMD_SET_LEVEL + 1 + level), 7, 0x0F}));
   }
-  // Off, the fan mode used for Absent before Quiet, still selects Absent.
-  uart.output.clear();
-  auto legacy_off = component.make_call();
-  legacy_off.set_fan_mode(climate::CLIMATE_FAN_OFF);
-  component.control(legacy_off);
-  CHECK(uart.output ==
-        std::vector<uint8_t>({7, 0xF0, 0, CMD_SET_LEVEL, 1, 1, uint8_t(0xAD + CMD_SET_LEVEL + 1 + 1), 7, 0x0F}));
   uart.output.clear();
   auto call = component.make_call();
   call.set_target_temperature(21.5f);
@@ -745,6 +738,7 @@ inline void run_control_tests()
   CHECK(traits.supports_fan_mode(climate::CLIMATE_FAN_QUIET));
   CHECK(!traits.supports_fan_mode(climate::CLIMATE_FAN_OFF));
   CHECK(component.mode == climate::CLIMATE_MODE_FAN_ONLY);
+  CHECK(traits.get_visual_target_temperature_step() == 0.5f && traits.get_visual_current_temperature_step() == 0.1f);
   // The target is unknown until the unit reports it, not uninitialised memory.
   CHECK(std::isnan(component.target_temperature));
 
@@ -875,6 +869,7 @@ inline void run_control_tests()
   comfoair::ComfoAirSizeSelect size_select;
   size_select.traits.set_options({"Large", "Small"});
   component.set_size_select(&size_select);
+  decode(RES_GET_STATUS, {1, 1, 1, 2, 0x47, 0, 0, 0, 0, 0, 0});
   CHECK(size_select.active_index().value_or(9) == 1);
   uart.output.clear();
   size_select.make_call().set_option("Large").perform();
@@ -1117,6 +1112,13 @@ inline void run_extension_tests()
     CHECK(uart2.output == expected_frame(CMD_SET_VENTILATION_LEVEL, {15, 35, 50, 15, 36, 51, 70, 71, 0}));
     decode2(RES_GET_VENTILATION_LEVEL, {15, 35, 50, 15, 36, 51, 15, 15, 1, 1, 70, 71});
     CHECK(fresh.mode == climate::CLIMATE_MODE_FAN_ONLY);
+
+    // One fan alone at 0 % is no Off: choosing a level leaves it so.
+    decode2(RES_GET_VENTILATION_LEVEL, {15, 35, 50, 0, 36, 51, 15, 0, 1, 0, 70, 71});
+    CHECK(fresh.mode == climate::CLIMATE_MODE_FAN_ONLY);
+    uart2.output.clear();
+    fresh.make_call().set_fan_mode(climate::CLIMATE_FAN_LOW).perform();
+    CHECK(uart2.output == level_frame(2));
 
     // Absent at 0 % without the Off option stays Fan only (default component).
     TestComfoAir plain;
@@ -1690,7 +1692,7 @@ inline void run_extension_tests()
     component.set_type_select(&type);
     component.set_accessory(comfoair::AccessorySelect::PRIORITY_SELECT, &priority);
     fireplace.turn_on();
-    CHECK(uart.output.empty()); // No baseline yet.
+    CHECK(uart.output.empty() && !fireplace.has_state()); // No baseline yet.
     decode(RES_GET_STATUS, {0, 1, 2, 2, 0x02, 5, 0xFF, 0x03, 0x7F, 0, 0});
     CHECK(bypass.state && !fireplace.state);
     CHECK(type.active_index().value_or(9) == 1);

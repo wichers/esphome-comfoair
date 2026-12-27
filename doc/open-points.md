@@ -21,7 +21,7 @@ of the ComfoSense were read in full, those of other units only in part. Commands
 
 Built, but not tried on a unit that has these parts: the [accessories](accessories.md)
 (analog inputs, radio input, ground heat exchanger, post-heating, kitchen hood, enthalpy
-exchanger, cooling unit), the values a wall panel or a radio remote control sends and the unit tells a
+exchanger, cooling unit), the values heard from a wall panel or a radio remote control, or sent to a
 Combiflow, and most of the [keys](controls.md#keys-init-and-panel-lock). A first test that changes little: on a unit whose analog
 input 2 is off, change `analog_input_2_setpoint` by 1 % and back, and look at the reply `9E`. In this project `proxy_uart` and
 `tap_uart` have only run in the software tests, never on a real unit.
@@ -74,10 +74,9 @@ Inside the menu P75, holding the clock key for 5 seconds resets all settings.
    selected and the same percentages set for a level, supply far below exhaust for
    more than half an hour means that
    [frost protection](protocol.md#frost-protection) is at work.
-
 7. **How fast does the unit report new delays?** If it still shows the old ones at the next
    read, the component takes them for current, and the first of two changes of P20 to P27 within
-   24 seconds gets lost (45 with accessories). The fan percentages
+   24 seconds gets lost (up to 38 with accessories). The fan percentages
    are protected against that, the delays are not yet. Change P21, then P22 two seconds later, and
    look at both after a minute.
 8. **Do running fans follow a new percentage without a change of the level?** So far only seen

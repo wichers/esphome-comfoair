@@ -438,6 +438,7 @@ class ConfigTests(unittest.TestCase):
         for key, options in (
             ("bathroom_switch_on_delay", {"max_value": 16}),
             ("filter_warning_interval", {"min_value": 9}),
+            ("bathroom_switch_off_delay", {"min_value": 0.5}),
             ("rf_high_time_short", {"min_value": 0}),
             ("comfort_temperature_number", {"max_value": 30}),
             ("comfort_temperature_number", {"step": 0.3}),
@@ -449,9 +450,7 @@ class ConfigTests(unittest.TestCase):
             with self.subTest(key=key, options=options):
                 result, _ = self.run_config(entities={key: {"name": key, **options}})
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        result, _ = self.run_config(
-            entities={"efficiency_min_temperature_difference": 0.5}
-        )
+        result, _ = self.run_config(entities={"efficiency_min_temperature_difference": 0.5})
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_select_options(self):
@@ -585,9 +584,7 @@ class ConfigTests(unittest.TestCase):
                 result, _ = self.run_config(second=("tap_uart", tap))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stdout + result.stderr)
-        result, _ = self.run_config(
-            second=("proxy_uart", {}), entities={"tap_uart": "uart_second"}
-        )
+        result, _ = self.run_config(second=("proxy_uart", {}), entities={"tap_uart": "uart_second"})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("tap_uart is not needed with proxy_uart", result.stdout + result.stderr)
 
@@ -685,9 +682,7 @@ class PanelTests(unittest.TestCase):
 
     def test_key_buttons(self):
         """The buttons for keys press the right ones for the time in the YAML."""
-        self.assertEqual(
-            comfoair.KEYS, ("fan", "mode", "clock", "temperature", "plus", "minus")
-        )
+        self.assertEqual(comfoair.KEYS, ("fan", "mode", "clock", "temperature", "plus", "minus"))
         masks = dict(zip(comfoair.KEY_BUTTONS, (1, 2, 4, 8, 16, 32, 5), strict=True))
         entities = {key: {"name": key} for key in masks}
         result, generated = ConfigTests().run_config(entities=entities, generate=True)
@@ -739,7 +734,7 @@ class DocumentationTests(unittest.TestCase):
         options = [key for keys in ALL_ENTITIES.values() for key in keys]
         self.assertEqual(sorted(listed), sorted(options))
         self.assertIn(f"There are {len(options)} options", page)
-        self.assertIn(f"**{len(options)}**, see [the list]", (ROOT / "README.md").read_text())
+        self.assertIn(f"{len(options)} options, see [the list]", (ROOT / "README.md").read_text())
 
 
 class AccessoryTests(unittest.TestCase):

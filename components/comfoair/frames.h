@@ -698,6 +698,7 @@ inline const char *rf_command_name(uint8_t command)
   case 0x04:
     return "join network";
   case 0x05:
+  case 0x1D:
     return "reply";
   case 0x06:
     return "open for linking";
@@ -706,12 +707,10 @@ inline const char *rf_command_name(uint8_t command)
   case 0x0B:
     return "linked";
   case 0x0C:
-    return "available";
+    return "wants to link";
   case 0x0D:
   case 0x10:
     return "query";
-  case 0x1D:
-    return "query reply";
   default:
     return "unknown";
   }
@@ -837,7 +836,7 @@ inline void describe_message(uint8_t command, const uint8_t *d, TextWriter &out)
       out.item("%u: %.1f V", i + 1, d[i] / 25.5f);
     break;
   case CMD_GET_CC_EASE_PARAMETERS:
-    out.add("%s %u:%02u, room %.1f C, panel v%u.%u", weekday_name(d[0]), d[1], d[2], raw_temperature(d[3]), d[4] >> 4,
+    out.add("%s %u:%02u, room %.1f C, panel v%u.%02u", weekday_name(d[0]), d[1], d[2], raw_temperature(d[3]), d[4] >> 4,
             d[4] & 0x0F);
     break;
   case CMD_CCEASE_BUTTON_STATUS:
@@ -902,16 +901,16 @@ inline void describe_message(uint8_t command, const uint8_t *d, TextWriter &out)
   case RES_GET_CONNECTOR_BOARD_VERSION:
     describe_version(d, d + 2, out);
     if (d[12])
-      out.item("CC Ease v%u.%u", d[12] >> 4, d[12] & 0x0F);
+      out.item("CC-Ease v%u.%02u", d[12] >> 4, d[12] & 0x0F);
     if (d[13])
-      out.item("CC Luxe v%u.%u", d[13] >> 4, d[13] & 0x0F);
+      out.item("CC-Luxe v%u.%02u", d[13] >> 4, d[13] & 0x0F);
     break;
   case RES_GET_COOLING_STATUS:
     out.add("status %u, evaporator %.1f, condenser %.1f, outlet %.1f C, fans +%u %%", d[0], raw_temperature(d[1]),
             raw_temperature(d[2]), raw_temperature(d[3]), d[4]);
     out.bits(d[5], {"condenser sensor fault", "evaporator sensor fault", "outlet sensor fault",
                     "evaporator/condenser difference fault", "no communication"});
-    out.item("version %u.%u", d[6], d[7]);
+    out.item("v%u.%02u", d[6], d[7]);
     break;
   case RES_GET_TIME_DELAY:
   case CMD_SET_TIME_DELAY:

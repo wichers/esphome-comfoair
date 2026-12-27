@@ -23,7 +23,7 @@ after the checks run; it does not need or contact a ventilation unit.
 | File | What it covers |
 | --- | --- |
 | `protocol_test.h` | frames on the wire, decoders, a wall panel through the proxy, control commands and their queue, settings and their limits |
-| `key_test.h` | key presses and what is read from the display. Lets time pass by making everything the component remembers older |
+| `key_test.h` | key presses and what is read from the display |
 | `panel_test.h` | key buttons, INIT, RS232 modes, symbols of the display, values heard from a panel or a radio part |
 | `recorder_test.h` | frame parser, also with damaged and random data, message texts, log modes, catalogue, tap, full readout |
 | `accessories_test.h` | analog inputs and the other accessories |
@@ -42,10 +42,5 @@ ESP32-S3/ESP-IDF, ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal c
 All fixtures use local component sources, so CI tests the PR rather than a published version.
 Version pins are deliberate: update them when testing new releases.
 
-These are build and software tests, not a physical UART/timing or Home Assistant
-integration test. They do not prove every decoded sensor value or climate control
-command against real hardware. A passive OTA smoke test must use the actual
-installation YAML and secrets, not these fixtures. Before uploading, verify the
-board, flash/PSRAM settings, UART pins, live Wi-Fi SSID and target address;
-record entity identities and sensor readings, then compare after reboot without
-operating reset/installer controls.
+These tests run on a computer. They do not show how a real unit or Home Assistant reacts. How to try a
+build on a unit is described in [CONTRIBUTING.md](../CONTRIBUTING.md#publish-a-version).

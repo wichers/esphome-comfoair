@@ -40,8 +40,8 @@ struct KeyRig
     component.init_wanted_at_ -= ms;
     component.init_pressed_at_ -= ms;
     component.key_hold_at_ -= ms;
-    for (uint32_t *seen_at : {&component.internal_filter_at_, &component.external_filter_at_,
-                              &component.frost_symbol_at_})
+    for (uint32_t *seen_at :
+         {&component.internal_filter_at_, &component.external_filter_at_, &component.frost_symbol_at_})
       if (*seen_at != 0)
         *seen_at -= ms;
     component.last_control_write_ -= ms;

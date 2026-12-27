@@ -12,7 +12,7 @@ Built on [wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair)
 
 ## Tested
 
-On a Zehnder ComfoAir 160 (firmware v1.40) with a ComfoSense 67 and an ESP32 on the RS232 port, in December 2026. Used there: level, fan speeds, single fans, boost and its duration, Off, comfort temperature, filter interval, frost protection level, self-test, INIT and panel lock. The last changes before 1.0.0 (leaving Off, fan speeds after a change of the unit size) were only checked in software tests.
+On a Zehnder ComfoAir 160 (firmware v1.40) with a ComfoSense 67 and an ESP32 on the RS232 port, in December 2026. Used there: level, fan speeds, single fans, boost and its duration, Off, comfort temperature, filter interval, frost protection level, unit size, bypass installed, self-test, INIT, panel lock and the recorder. Only checked in software tests: the fan speeds right after a change of the unit size, and a single fan at 0 % together with `climate_off_mode`.
 
 Not tested on hardware: the four levels as a whole, every other model, all accessories, the keys of a CC-Ease except fan and mode, some values of the display such as `time_delay_active`, `filter_weeks_remaining`, `key_status`, `proxy_uart`, `tap_uart`, writing the installer options (except the unit size, the frost protection level and the bypass) and the priority (P58), and the resets of the filter hours, of the faults and of all settings. Read [controls](https://github.com/Juxi98/comfoair-unleashed/blob/main/doc/controls.md) before you use boost ventilation or a single fan, above all in a house with a stove or open fireplace.
 

@@ -70,7 +70,7 @@ comfoair:
   enthalpy_select: # P59
     name: Enthalpy exchanger setting
 
-  # WARNING: Economy protects the unit latest.
+  # WARNING: Economy starts the protection later than the other levels.
   frost_protection_select: # P52
     name: Frost protection level
   # WARNING: overwrites all eight fan speeds with factory values.

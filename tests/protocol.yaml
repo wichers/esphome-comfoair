@@ -34,7 +34,7 @@ uart:
 comfoair:
   name: Protocol test
   uart_id: uart_bus
-  # Its default moving average compiles the sensor filters the tests use.
+  # Its default filter compiles the sensor filters the tests use.
   supply_air_temperature:
     name: Supply air
     internal: true

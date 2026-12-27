@@ -2,32 +2,33 @@
 
 A ComfoAir can have more than fans and a bypass: sensors at its analog inputs, a ground heat
 exchanger, a post-heater, a cooling unit. All values and settings the unit offers for them can be
-used here. They are new in ComfoAir Unleashed.
+used here; most are new in ComfoAir Unleashed.
 
 > [!IMPORTANT]
-> **Nobody has tried these on a real accessory yet.** They were built from the Zehnder
+> **Nobody has tried ComfoAir Unleashed on a real accessory yet.** The new options were built from the Zehnder
 > manuals and the descriptions of the messages. The tested ComfoAir 160 has none of these
-> parts; there only the reading of the unused values was seen. If you have one of them, please
+> parts. All that could be tested there is that it answers when the ESP asks for their values. If you have one of them, please
 > [tell us what works](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=unit.yml).
 
 You only need this page if your unit has such a part. Of the [levels](../README.md#3-choose-a-level), easy shows
-which parts are installed and active, installer has the settings and most readings, developer the rest. Without these
-options the ESP does not even contain the program code for them.
-`error_active`, `key_status`, `cc_luxe_version`, `preheating_history`,
-`postheating_speed_up_present`, the `cooling_...` values and the `..._sensor_present` options need this code, too.
-They are explained in the list, for example the [preheater](entities.md#preheater) and the
-[cooling unit](entities.md#accessories-ground-heat-exchanger-heating-cooling).
+which parts are installed and active, installer has the settings and most readings, developer the rest except
+`rf_address` and `rf_device_id`. The [preheater](entities.md#preheater) and the
+[cooling unit](entities.md#accessories-ground-heat-exchanger-heating-cooling) have no section here; these links lead to
+their options.
 
 ## Good to know before you change something
 
-- The unit stores the settings. They also stay after a power cut.
+- The unit keeps the settings after a power cut.
 - Write down the old value first. Then you can go back.
 - The unit does not check the values itself, as far as is known. So the ESP refuses values outside the limits
   in the tables below.
 - About 2 seconds after a change the ESP asks the unit whether it has taken the value, and then shows
   what the unit says.
-- All settings are hidden in Home Assistant until you enable them there.
+- All settings are disabled in Home Assistant until you enable them there.
 - Do not change settings for parts your unit does not have.
+- **On a ComfoAir 160 do not change** `ewt_low_temperature`, `ewt_high_temperature`, `ewt_speed_up`,
+  `kitchen_hood_speed_up` and `postheating_target_temperature`. The ESP sends these five together, and that unit
+  reports one byte more than described, so it may expect them in another order.
 
 ## Analog inputs
 
@@ -47,13 +48,13 @@ comfoair:
 
 For the other inputs write 2, 3 or 4 instead of 1.
 
-| Option | What it does | Values | Number in the menu of the unit |
+| Option | What it does | Values | Menu |
 | --- | --- | --- | --- |
 | `analog_input_1_enabled` | switches the input on | on, off (factory setting) | P810, P820 |
 | `analog_input_1_mode` | Control or Regulate | Control (factory setting), Regulate | P811, P821 |
-| `analog_input_1_setpoint` | the wanted value, for Regulate | 0 to 100 % (50) | P812, P822 |
-| `analog_input_1_minimum` | lower limit | 0 to 99 % (0) | P813, P823 |
-| `analog_input_1_maximum` | upper limit | 0 to 100 % (100) | P814, P824 |
+| `analog_input_1_setpoint` | the wanted value, for Regulate | 0 to 100 % (factory setting 50) | P812, P822 |
+| `analog_input_1_minimum` | lower limit | 0 to 99 % (factory setting 0) | P813, P823 |
+| `analog_input_1_maximum` | upper limit | 0 to 100 % (factory setting 100) | P814, P824 |
 | `analog_input_1_direction` | Positive or Negative | Positive (factory setting), Negative | P815, P825 |
 | `analog_input_1` | value now | 0 to 100 % | P816, P826 |
 | `analog_input_1_voltage` | voltage now | 0 to 10 V | |
@@ -115,23 +116,20 @@ ComfoAir 180 say 3. So `ewt_select` has both: **Unregulated** writes 2, **Unregu
 | `reheating_temperature` | temperature behind it | °C | P40 |
 | `p93_active` | it heats now | | P93 |
 
-A ComfoAir 160 sends one byte more than described. The wanted temperature may be at another
-place there. The ESP sends it together with the settings of the ground heat exchanger and
-`kitchen_hood_speed_up`, so do not change any of these on that unit.
-
 ## Kitchen hood
 
 | Option | What it does | Values | Menu |
 | --- | --- | --- | --- |
 | `kitchen_hood_installed` | says whether there is one | on, off | P53 |
 | `kitchen_hood_speed_up` | more air while the hood runs | 0 to 99 % | P29 |
-| `extractor_hood_switch_off_delay` | how long it goes on | 0 to 180 min | P20 |
+| `extractor_hood_switch_off_delay` | how long the fans keep running after the hood | 0 to 180 min | P20 |
 | `kitchen_hood_switch_input`, `kitchen_hood_temperature`, `p96_active` | its switch, its temperature, it runs now | | |
 
-For P29 the page of Zehnder about the ComfoAir 350 names 1 to 99 %, from the factory 10 %.
+For P29 the page of Zehnder about the ComfoAir 350 names 1 to 99 %, and 10 % as the factory setting.
 
 ## Enthalpy exchanger
 
-It also gives back moisture. `enthalpy_select` (P59) says whether there is one, and whether it has a sensor. With a
+It also gives back moisture. `enthalpy_select` (P59) says whether there is one, and whether it has a sensor. Do not
+choose "Present without sensor" if it has one: that switches off the protection against too much humidity. With a
 sensor you can see `enthalpy_temperature`, `enthalpy_humidity`, `enthalpy_coefficient` (up to 70 %) and
 `enthalpy_timer`. What the last two mean exactly is not described anywhere.

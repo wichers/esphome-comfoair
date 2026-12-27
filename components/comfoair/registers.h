@@ -108,7 +108,7 @@ enum Command : uint8_t
   CMD_SET_EWT_POSTHEATING = 0xED,
 };
 
-// Data bytes of the commands that this component sends.
+// Data bytes of the commands that this component sends, and of the display that it reads.
 static constexpr uint8_t CMD_SET_LEVEL_LENGTH = 1;
 static constexpr uint8_t CMD_SET_ANALOG_VALUES_LENGTH = 19;
 static constexpr uint8_t CMD_SET_TIME_DELAY_LENGTH = 8;

@@ -15,13 +15,13 @@ Check in this order:
 6. Is your unit in the list of [supported models](../README.md#supported-models)? Units with RS485, Modbus or CAN
    do not answer.
 
-If the unit reports the fault A5 since you connected the ESP, do not power the adapter or the ESP from
+If the unit has reported the fault A5 since you connected the ESP, do not power the adapter or the ESP from
 the unit. Some units [did not like that](protocol.md#line-and-frames).
 
 ## Why do I not see the settings in Home Assistant?
 
-The level easy has none. In the [other levels](../README.md#3-choose-a-level) most of them are disabled at first.
-[How to enable them](entities.md)
+The level easy has none. In the [other levels](../README.md#3-choose-a-level) most of them are disabled at first:
+open the device in Home Assistant, choose the entity there and enable it.
 
 ## Can I have every line in my own file?
 
@@ -49,8 +49,8 @@ comfoair:
     name: Connection to the unit
 ```
 
-To change to a level later, delete the blocks `external_components:` and `uart:` first. If the first one stays,
-ESPHome goes on with the program from there and does not tell you. Your block `comfoair:` can stay.
+To change to a level later, delete the blocks `external_components:` and `uart:` first. If `external_components:`
+stays, ESPHome keeps using the component from there and does not tell you. Your block `comfoair:` can stay.
 
 ## Why does ESPHome not find the component?
 
@@ -58,15 +58,17 @@ If it says `Could not find __init__.py file for component comfoair`, a folder wi
 the folder of your YAML files, and ESPHome looks there first. Give it another name, or
 [write every line into your own file](#can-i-have-every-line-in-my-own-file).
 
-## What do Quiet and Auto mean?
-
-See [control the unit](../README.md#control-the-unit).
-
 ## Can I switch the fans off?
 
 Yes. Add `climate_off_mode: true` below `comfoair:`. The climate entity then has a mode Off that stops both fans.
 Do not leave the unit off for long: the user manual warns of damp and mould. Read
-[how it works](controls.md) first.
+[how it works](controls.md#off) first.
+
+## Is there a card for the dashboard?
+
+[wichers/lovelace-comfoair](https://github.com/wichers/lovelace-comfoair) shows the unit as a picture, and
+[mweimerskirch/lovelace-hacomfoairmqtt](https://github.com/mweimerskirch/lovelace-hacomfoairmqtt) lets you
+choose the entities yourself. Neither is part of this project.
 
 ## Why can I not choose a lower level?
 
@@ -76,9 +78,9 @@ switch, so leave it at 1. Two owners reported this:
 
 ## Why does the temperature change only once a minute?
 
-The unit sends temperatures in steps of 0.5 °C, so they would jump back and forth. The ESP therefore sends
-the mean of one minute. For every single reading, add `filters: []` to the sensor. After a restart of the ESP it takes a
-minute until the first value arrives.
+The unit sends temperatures in steps of 0.5 °C, so they would jump back and forth. The ESP therefore sends the mean of
+one minute. `filters:` of your own replace it; for every single reading, add `filters: []` to the sensor. After a
+restart of the ESP it takes a minute until the first value arrives.
 
 ## Why is the heat recovery unknown?
 
@@ -95,8 +97,14 @@ filter and the fault keep their last value. Let automations check `connected` fi
 ## Does the weekly program of the wall panel still work?
 
 Yes, the panel goes on as before. At its next switching time it overrides the level that Home Assistant has set.
-If Home Assistant shall take over, delete the program in the panel, see
+If you want Home Assistant to take over, delete the program in the panel, see
 [AUTO, manual and temporary manual](comfosense.md#auto-manual-and-temporary-manual).
+
+## Can I use it without Home Assistant?
+
+Use [`mqtt:`](https://esphome.io/components/mqtt/) in place of `api:`, or add a web page with
+[`web_server:`](https://esphome.io/components/web_server/). This was not tried here. If you keep `api:` without Home
+Assistant, write `reboot_timeout: 0s` below it: otherwise ESPHome restarts the ESP every 15 minutes.
 
 ## I use the original. What changes?
 

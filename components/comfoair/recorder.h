@@ -3,7 +3,7 @@
 // New in ComfoAir Unleashed (GPL-3.0).
 //
 // Records the traffic on the ComfoAir serial line in the log, in a catalogue
-// of every message seen and in two text sensors, and asks the unit for all of
+// of every message seen and in a few entities, and asks the unit for all of
 // its data once. Built only when one of its options is configured.
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -225,7 +225,7 @@ public:
   void set_log_mode(FrameLogMode mode) { this->log_mode_ = mode; }
   void set_changed_frame(text_sensor::TextSensor *sensor) { this->changed_frame_ = sensor; }
   void set_panel_display(text_sensor::TextSensor *sensor) { this->panel_display_ = sensor; }
-  // Told by a panel or a radio sender, or by the unit to a Combiflow, never asked for.
+  // Only overheard: from a panel or a radio sender, or from the unit to a Combiflow.
   void set_panel_room_temperature(sensor::Sensor *sensor) { this->panel_room_temperature_ = sensor; }
   void set_panel_version(text_sensor::TextSensor *sensor) { this->panel_version_ = sensor; }
   void set_panel_clock(text_sensor::TextSensor *sensor) { this->panel_clock_ = sensor; }

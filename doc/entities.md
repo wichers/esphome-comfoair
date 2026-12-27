@@ -10,10 +10,10 @@ comfoair:
 ```
 
 The line `comfoair:` may be in your file only once, and each option only once. Otherwise ESPHome
-shows an error. If the level has the option already, what you write wins. Then press **Install** again.
+shows an error. If the level has the option already, what you write wins. Only `filters:` are added to those of the
+level; `filters: !remove` takes them away. Then press **Install** again.
 
-There are 245 options
-for values and settings: 93 come from [the original by wichers](https://github.com/wichers/esphome-comfoair),
+There are 245 options for values and settings: 93 come from [the original by wichers](https://github.com/wichers/esphome-comfoair),
 152 are new. There are also [nine options](#options-without-a-value-of-their-own) that change how the rest works.
 
 The climate entity is always there. With it you choose the fan level and the comfort temperature. What you
@@ -22,7 +22,8 @@ can adjust on it: [controls](controls.md).
 **Most settings are disabled in Home Assistant at first**, for example `supply_air_level_low` and
 `comfort_temperature_number`. Open the device there, choose the entity and enable it. If you want a
 setting to be enabled at once, add `disabled_by_default: false` to it. Measured values, the climate entity,
-`boost_ventilation` and `balance_select` are enabled. The levels disable `balance_select`, too.
+`boost_ventilation`, `balance_select`, the recorder and the buttons `filter_reset`, `error_reset` and `sync_fan_levels`
+are enabled. The levels disable `balance_select`, too.
 
 ## The words used here
 
@@ -71,8 +72,8 @@ What the unit may be able to do beyond this list: [open points](open-points.md).
 | `kitchen_hood_temperature` | kitchen hood, °C | original | no such part |
 | `enthalpy_temperature` | sensor of an enthalpy exchanger, °C | original | no such part |
 
-The two values in % can change every few seconds if you have a wall panel. This
-[example](comfosense.md#heat-recovery-efficiency) smooths them with `filters`.
+The two values in % can change every few seconds if you have a wall panel. The levels already smooth
+`heat_recovery_efficiency`. This [example](comfosense.md#heat-recovery-efficiency) shows how to do it with `filters`.
 
 ## Fans and level
 
@@ -82,7 +83,7 @@ You choose the fan level itself with the climate entity. There the level Absent 
 | --- | --- | --- | --- |
 | `ventilation_level` | level now: -1 Auto, 0 Absent, 1 Low, 2 Medium, 3 High | original | **yes** |
 | `intake_fan_speed`, `exhaust_fan_speed` | speed of the supply fan and of the exhaust fan, % | original | **yes** |
-| `intake_fan_speed_rpm`, `exhaust_fan_speed_rpm` | the same in turns per minute | original | **yes** |
+| `intake_fan_speed_rpm`, `exhaust_fan_speed_rpm` | the same in rpm | original | **yes** |
 | `supply_air_level`, `return_air_level` | speed the unit wants for the supply fan and for the exhaust fan, % | original | **yes** |
 | `supply_fan_active` | the supply fan runs | original | **yes** |
 | `boost_ventilation` | switch: both fans at High for a set time. [How it works](controls.md#boost-ventilation-and-single-fans) | **new** | **yes**. It also ended a boost started with the party timer of a ComfoSense |
@@ -108,8 +109,6 @@ You choose the fan level itself with the climate entity. There the level Absent 
 
 ## Bypass and frost protection
 
-The bypass is a flap that leads the air past the heat exchanger, for example on cool summer nights.
-
 | Option | What it is | From | Tested |
 | --- | --- | --- | --- |
 | `bypass_valve` | position of the bypass, % | original | **yes**, only closed so far |
@@ -125,13 +124,13 @@ The bypass is a flap that leads the air past the heat exchanger, for example on 
 
 ## Preheater
 
-A heater in front of the unit that keeps it free of ice.
+A heater in front of the unit that keeps it free of ice. The tested unit has none.
 
 | Option | What it is | From | Tested |
 | --- | --- | --- | --- |
-| `preheating_active` | the preheater heats now | original | **yes**, only off so far. The tested unit has no preheater |
-| `preheating_state`, `preheating_valve` | its valve is open, as on/off and as text | original | **yes**, only closed so far. The tested unit has no preheater |
-| `motor_current_preheating` | current of the motor of its valve: only a number, not in ampere | original | **yes**. The tested unit has no preheater, but the number changed in a self-test: it also has a second flap |
+| `preheating_active` | the preheater heats now | original | **yes**, only off so far |
+| `preheating_state`, `preheating_valve` | its valve is open, as on/off and as text | original | **yes**, only closed so far |
+| `motor_current_preheating` | current of the motor of its valve: only a number, not in ampere | original | **yes**. The number changed in a self-test, because the tested unit has a second flap even without a preheater |
 | `preheating_history` | a temperature for each of the last eight times it ran, the oldest first | **new** | no such part |
 
 ## Operating hours
@@ -191,15 +190,13 @@ The unit sends this display even if there is only a ComfoSense or no panel.
 
 | Option | What it is | From | Tested |
 | --- | --- | --- | --- |
-| `supply_air_level_absent`, `return_air_level_absent` | Absent: 0 %, or 15 to 97 %. 0 % stops that fan. 1 to 14 % is not possible, the unit does not allow it. If you enter such a value, it jumps back | original | **yes** |
+| `supply_air_level_absent`, `return_air_level_absent` | Absent: 0 %, or 15 to 97 %. 0 % stops that fan. 1 to 14 % is not possible; such a value jumps back | original | **yes** |
 | `supply_air_level_low`, `return_air_level_low` | Low: 16 to 98 % | original | **yes** |
 | `supply_air_level_medium`, `return_air_level_medium` | Medium: 17 to 99 % | original | **yes** |
 | `supply_air_level_high`, `return_air_level_high` | High: 18 to 100 % | original | **yes** |
 | `sync_fan_levels` | button: send these eight values to the unit again | original | **yes** |
 
 ## Settings: times and comfort temperature
-
-The comfort temperature does not heat. The unit uses it to decide when it opens the bypass.
 
 Options that end in `_minutes` or `_weeks` only show the value. The others can also change it.
 
@@ -214,8 +211,8 @@ Options that end in `_minutes` or `_weeks` only show the value. The others can a
 | `bathroom_switch_off_delay`, `bathroom_switch_off_delay_minutes` | the fans keep running for 0 to 120 minutes after the bathroom switch is switched off | **new** / original | no such part |
 | `l1_switch_off_delay`, `l1_switch_off_delay_minutes` | the same for step switch L1, 0 to 120 minutes | **new** / original | no such part |
 | `extractor_hood_switch_off_delay`, `extractor_hood_switch_off_delay_minutes` | the same for the kitchen hood, 0 to 180 minutes | **new** / original | no such part |
-| `rf_high_time_short`, `rf_high_time_short_minutes` | wireless remote control: short time at High, 1 to 20 minutes | **new** / original | no such part |
-| `rf_high_time_long`, `rf_high_time_long_minutes` | wireless remote control: long time at High, 1 to 120 minutes | **new** / original | no such part |
+| `rf_high_time_short`, `rf_high_time_short_minutes` | radio remote control: short time at High, 1 to 20 minutes | **new** / original | no such part |
+| `rf_high_time_long`, `rf_high_time_long_minutes` | radio remote control: long time at High, 1 to 120 minutes | **new** / original | no such part |
 
 ## Settings for installers
 
@@ -248,7 +245,7 @@ about all of them.
 | `p11_active`, `p12_active` | bathroom switch: waits before the start; keeps running | original | no such part |
 | `p13_active` | the fans keep running after step switch L1 | original | no such part |
 | `p14_active` | filter warning | original | **yes**, only off so far |
-| `p15_active`, `p16_active` | wireless remote control: short time, long time at High | original | no such part |
+| `p15_active`, `p16_active` | radio remote control: short time, long time at High | original | no such part |
 | `p17_active` | boost, says openHAB. More likely something else, perhaps the summer mode | original | stayed off during a boost. Use `boost_ventilation_active` |
 | `p18_active` | not known | original | **yes**, only off so far |
 | `p19_active` | more air for the kitchen hood (P29) | original | no such part |
@@ -264,7 +261,7 @@ about all of them.
 ## Keys and operation
 
 **Read the [warnings](controls.md#keys-init-and-panel-lock) first.** These options do what a person can do at a
-CC-Ease panel, or lock the panel. They are hidden in Home Assistant until you enable them.
+CC-Ease panel, or lock the panel. They are disabled in Home Assistant until you enable them.
 
 | Option | What it is | From | Tested |
 | --- | --- | --- | --- |
@@ -292,7 +289,7 @@ Write 1, 2, 3 or 4 instead of `N`. What they mean: [accessories](accessories.md#
 | `rf_module_present` | the unit has a radio module | **new** | **yes**, only off so far |
 | `rf_learning_mode` | the unit waits for a new remote control | **new** | no such part |
 | `rf_address`, `rf_device_id` | address of the radio network and number of the unit in it. **Do not post the address in public** | **new** | no such part |
-| `key_status` | key that is pressed now, as the unit reports it. The ESP asks only every few seconds, so it misses most presses | **new** | not yet |
+| `key_status` | key that is pressed now, as the unit reports it. The ESP asks only about twice a minute, so it misses most presses | **new** | not yet |
 
 ## Accessories: ground heat exchanger, heating, cooling
 
@@ -310,7 +307,7 @@ no settings. Without one, its numbers are unknown.
 | `enthalpy_humidity` | sensor of the enthalpy exchanger, % | **new** | no such part |
 | `enthalpy_coefficient`, `enthalpy_timer` | further values of the enthalpy exchanger, % and minutes | **new** | no such part |
 | `cooling_status` | status of the cooling unit, a number from 0 to 40. Its meaning is not known | **new** | no such part |
-| `cooling_evaporator_temperature`, `cooling_condenser_temperature`, `cooling_outlet_temperature` | temperatures of the cooling unit, °C. No source describes them, so they are read like all others | **new** | no such part |
+| `cooling_evaporator_temperature`, `cooling_condenser_temperature`, `cooling_outlet_temperature` | temperatures of the cooling unit, °C. No source says how they are coded, so they are read like all others | **new** | no such part |
 | `cooling_fan_speed_up` | more air for the cooling unit, % | **new** | no such part |
 | `cooling_faults`, `cooling_version` | faults and software version of the cooling unit, "Not installed" without one | **new** | no such part |
 
@@ -336,7 +333,7 @@ rest works. More about them: [controls](controls.md), [recorder](recording.md).
 | --- | --- | --- | --- |
 | `climate_off_mode: true` | the climate entity can switch both fans off | **new** | **yes** |
 | `climate_absent_fan_mode` | another name for Quiet | **new** | **yes** |
-| `climate_auto_fan_mode: false` | the climate entity does not offer Auto. [What Auto does](controls.md) | **new** | **yes** |
+| `climate_auto_fan_mode: false` | the climate entity does not offer Auto. [What Auto does](controls.md#auto) | **new** | **yes** |
 | `climate_fan_presets` | choose both fans or only one with the climate entity. **Read the [warning](controls.md#boost-ventilation-and-single-fans) first** | **new** | it presses the same keys as `balance_select`, which is tested |
 | `climate_temperature_source` | which temperature the climate entity shows: supply air or return air | original | **yes**, with supply air |
 | `efficiency_min_temperature_difference` | below this difference between inside and outside the two values in % are not calculated. Normally 5 °C | **new** | **yes** |
@@ -348,17 +345,16 @@ rest works. More about them: [controls](controls.md), [recorder](recording.md).
 
 - `bathroom_switch_on_delay_minutes`, `bathroom_switch_off_delay_minutes`, `l1_switch_off_delay_minutes`,
   `extractor_hood_switch_off_delay_minutes`, `boost_ventilation_minutes`, `rf_high_time_short_minutes`,
-  `rf_high_time_long_minutes`, `filter_warning_weeks`: the settings show the same.
-- `postheating_pwm_mode_present`, `postheating_speed_up_present`, `frost_protection_level`: here, too, the
-  settings show the same.
+  `rf_high_time_long_minutes`, `filter_warning_weeks`, `postheating_pwm_mode_present`,
+  `postheating_speed_up_present`, `frost_protection_level`: the settings show the same.
 - `comfort_temperature_number`: the climate entity has it.
-- `error_active`, `options_present`: they only sum up other displays.
+- `error_active`, `options_present`: they only sum up other values.
 - `sync_fan_levels`: a changed fan speed is sent and checked without it.
 - `rf_address`, `rf_device_id`: they are private, and would be in every history and log.
 - `panel_room_temperature`, `panel_clock`, `panel_version`, `panel_key`, `proxy_uart`, `tap_uart`: they need
   [more wiring](recording.md#hear-the-wall-panel).
 - `climate_off_mode`, `climate_fan_presets`: they cannot be disabled in Home Assistant. Read about
-  [Off](controls.md) and the [warning](controls.md#boost-ventilation-and-single-fans) before you add them.
+  [Off](controls.md#off) and the [warning](controls.md#boost-ventilation-and-single-fans) before you add them.
 - `climate_absent_fan_mode`, `climate_auto_fan_mode`, `climate_temperature_source`,
   `efficiency_min_temperature_difference`, `communication_timeout`: the normal values are right for most homes.
 

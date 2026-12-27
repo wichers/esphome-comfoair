@@ -133,7 +133,8 @@ class LevelTests(unittest.TestCase):
             levels = LEVELS[: LEVELS.index(case) + 1]
             self.assertEqual(loaded, set().union(*(self.options[level] for level in levels)))
         elif case == "changed":
-            self.assertEqual(loaded, (self.options["easy"] | {"filter_hours"}) - {"read_all_data"})
+            expected = (self.options["easy"] | {"filter_hours"}) - {"fireplace_present"}
+            self.assertEqual(loaded, expected)
             self.assertEqual(config["outside_air_temperature"]["name"], "Garden")
         enabled = {key for key in loaded & CONTROLS if not config[key]["disabled_by_default"]}
         self.assertLessEqual(enabled, ENABLED)

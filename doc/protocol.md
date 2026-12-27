@@ -60,7 +60,7 @@ Asking for the firmware version:
 These requests carry no data and change nothing. The full readout of the
 recorder sends all of them. `13`, `9D`, `A9`, `E5`, `E9` and `EB` are for the
 [accessories](accessories.md): the component sends them only when one of these options is
-in the YAML, and `11` only for `key_status`. `0F` it does not use otherwise.
+in the YAML, and `11` only for `key_status`. It sends `0F` only in the full readout.
 
 | Request | Reply | Length | Data of the reply |
 | --- | --- | --- | --- |
@@ -166,8 +166,7 @@ stays in mode 2 when it is asked for 0, 1 or 4. The ComfoAir 160 this component
 is tested on (firmware v1.40, ComfoSense 67) takes 3 and 0: it answers 3 until
 it is sent 0, also after a restart of the ESP, and the
 panel cannot change the level meanwhile. Asked for 1 it keeps the mode it had,
-2 or 3, so the panel goes on setting the level. The RS232 mode is not the test
-mode (`01`), see [below](#never-send-these).
+2 or 3, so the panel goes on setting the level.
 
 ## Wall panel
 
@@ -220,7 +219,7 @@ are a value with a point before digit 8.
 | 6 | digit 5: level 1, 2, 3 or A (absent) | frost |
 | 7 | digit 6 | EWT |
 | 8 | digit 7 | post-heating |
-| 9 | digit 8: `78` "t" = a time delay runs; "A" (would be `77`) = a sensor changes the level, says the manual, not seen yet. Key presses are sent then as well | point |
+| 9 | digit 8: `78` "t" = a time delay runs; "A" (would be `77`) = a sensor changes the level, says the manual, not seen yet | point |
 | 10 | 01 degree sign, 02 bypass, 04 X1, 08 X2, 10 X3, 20 house, 40 supply air | exhaust air |
 
 A ComfoSense draws its own display and keeps its own clock and mode. The unit
@@ -232,7 +231,7 @@ Recorded on the ComfoAir 160 (v1.40) while the ComfoSense 67 was used:
 | At the ComfoSense | Digits 5 to 8 in `3C` | Also |
 | --- | --- | --- |
 | Party timer | `4F 00 00 78`, "3  t" | `CE` keeps the level chosen before, both fans go to the percentage of High. Choosing level A at the panel ended it at once |
-| INIT (commissioning) | `06 54 50 00`, "InR" | the unit goes to Absent. Started with the two keys of a CC-Ease (`37`) instead, it kept its level. It ends INIT by itself after 30 minutes, says the manual |
+| INIT (commissioning) | `06 54 50 00`, "InR" | the unit goes to Absent. Started with the two keys of a CC-Ease (`37`) instead, it kept its level. It ends INIT by itself after about 30 minutes |
 | FAN menu | unchanged | byte 10 goes from both (`E0`) to exhaust only (`A0`), supply only (`60`) and back to both. `CE` keeps the stored percentages, only the present one of the stopped fan is 0. The selection stays when the level changes |
 
 ### Key presses (`37`)
@@ -328,12 +327,12 @@ The recorder knows these messages by name. The component never sends them.
 
 ## Where the sources disagree
 
-| Topic | |
+| Topic | What they say |
 | --- | --- |
 | Fan speed (`0C`) | German description, FHEM and this component: 1 875 000 / period. Dutch list: 937 500 / period, half as fast |
 | EWT unregulated (`D6`, `D7`) | German description: 2. Dutch list and the manuals of the ComfoAir 180 (P60): 3. `ewt_select` has an option for each |
 | Frost protection level (`E2`) | All sources count from 1, but the panel's P52 counts from 0: the value on the line is P52 + 1 |
-| Frost minutes (`E2`) | German description: minutes. Dutch list: "freezing degrees". On the tested ComfoAir 160 the value stayed 0, even while [frost protection](#frost-protection) had stopped the supply fan. So it is of no use there |
+| Frost minutes (`E2`) | German description: minutes. Dutch list: "freezing degrees". On the tested ComfoAir 160 it stayed 0, see [frost protection](#frost-protection) |
 | Heat recovery input (`04`) | German description: heat recovery. Dutch list: switch the heat recovery off |
 | Temperatures in `EC`, `ED`, `EA` | The two descriptions do not say °C*. hass-comfoair, openHAB and [hacomfoairmqtt](https://github.com/adorobis/hacomfoairmqtt) read and write `EC` and `ED` as °C*. Two ComfoAir 350 and a ComfoAir 160 report 7 and 23 as the limits in `EC`, which fits plain °C (read as °C*, the 7 would be -16.5 °C), so the component uses plain °C. A unit set by one of these programs can hold values such as 40 and 60 |
 

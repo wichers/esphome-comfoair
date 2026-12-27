@@ -7,11 +7,11 @@ panel may stay connected: the unit accepts commands from both.
 ## What the unit stores, what the panel stores
 
 The unit stores the fan levels, time delays, comfort temperature, installer
-options, fault history and operating hours. The component reads and writes
-these over RS232.
+options, fault history and operating hours. The component reads all of these over
+RS232 and can change the settings.
 
-The panel keeps its weekly programs (PROG), its clock (CLOCK) and the cooker hood timer to itself; the serial
-protocol has no command for them. How long the cooker hood timer runs is P20, see the table below. Build a weekly
+The panel keeps its weekly programs (PROG), its clock (CLOCK) and the kitchen hood timer to itself; the serial
+protocol has no command for them. How long the kitchen hood timer runs is P20, see the table below. Build a weekly
 program in Home Assistant instead, for example with a schedule helper and an automation that sets the climate fan
 mode, and delete the one in the panel, see [below](#auto-manual-and-temporary-manual).
 
@@ -22,35 +22,27 @@ the unit takes them as [key presses](protocol.md#key-presses-37) of a CC-Ease: `
 ESP had started this way: the boost as TIMER, a stopped fan and INIT. Going by the manuals of the ComfoAir 160, the
 unit counts the time of a boost, not the panel.
 
-One fan can also be stopped without a key press: set its absent level to 0 % and select Absent. With
-the supply fan stopped, every later Absent only extracts air, so do not do this
-with a stove or open fireplace that takes its air from the room.
+One fan can also be stopped without a key press: set its absent level to 0 % and select Absent. The climate mode Off
+overwrites this setting: when you leave Off, both fans run again. With the supply fan stopped, every later
+Absent only extracts air, so do not do this with a stove or open fireplace that takes its air from the room.
 
 ## AUTO, manual and temporary manual
 
-The ComfoSense has three modes. It keeps them to itself: `3C` stays the same, so
-neither the unit nor the ESP knows the mode or can change it.
+The ComfoSense has three modes. It keeps them to itself, so neither the unit nor the ESP
+knows the mode or can choose it.
 
 | Mode | Starts | A level lasts |
 | --- | --- | --- |
 | AUTO | AUTO/MAN at the panel | until the next switching time of the panel's program |
 | Manual | AUTO/MAN at the panel | until it is changed |
-| Temporary manual (blinking arrow at MAN) | level key while in AUTO, or any level the ESP sends, also from permanent manual and without a program | until the next switching time |
+| Temporary manual (blinking arrow at MAN) | level key while in AUTO, or any level the ESP sends, also while in Manual and without a program | until the next switching time |
 
-- A day of the program runs from 3:00 to 2:59. A program has no real stop time:
-  afterwards the unit goes on at the level of a longer program or at the default.
-- Without entries in the program, a level sent by the ESP stays. So delete the panel's program
-  when Home Assistant takes over.
-- The panel's clock is not exact, so it can switch up to a minute early.
-
-## Panel and ESP on the same line
-
-Without `proxy_uart` the panel stays on the KFB terminals and the ESP on the RS232 port. Both reach the same
-serial port of the unit; the ESP sends in the pauses of the panel.
+Without entries in the program, a level sent by the ESP stays. So delete the panel's program
+when Home Assistant takes over.
 
 ## Mapping
 
-| Panel / parameter | Meaning | Entity key | Type |
+| Panel / parameter | Meaning | Option | Type |
 | --- | --- | --- | --- |
 | Level buttons, AUTO | Ventilation level | climate fan mode | climate |
 | COMF, P41 | Comfort temperature 12..28 °C (the climate entity offers up to 29 °C) | climate target, `comfort_temperature_number` | climate, number |
@@ -85,13 +77,13 @@ serial port of the unit; the ESP sends in the pauses of the panel.
 | | Current fault | `error_status` | text sensor |
 | P71..P73 | Last three faults | `last_error`, `second_last_error`, `third_last_error` | text sensor |
 | P74 | Reset faults | `error_reset` | button |
-| P75 | Reset all settings. Also sets the air volume to HL and signs off a preheater and radio switches | `settings_reset`, with a [password](controls.md#reset-of-all-settings) if you like | button |
+| P75 | Reset all settings. Also sets the unit size to HL. A preheater and radio switches must be registered again | `settings_reset`, with a [password](controls.md#reset-of-all-settings) if you like | button |
 | P76 | Self-test | `self_test` | button |
 | P77 | Reset filter hours | `filter_reset` | button |
 | STATE | Weeks until the filter warning (`filter_hours` counts the hours used); ground heat exchanger, preheater and frost protection on (1) or off (0) | `filter_weeks_remaining`, `filter_hours`, `p92_active`, `preheating_active`, `frost_protection_active` | sensor, binary sensor |
 | P10 to P19, P90 to P97 | What is active now | [`p10_active` and so on](entities.md#what-is-active-now) | binary sensor |
-| P38, P39, P45 to P48 | Exhaust and supply air now (%), temperatures T1 to T4 | `return_air_level`, `supply_air_level`, [temperatures](entities.md) | sensor |
-| | Fan speeds, bypass, hours | [existing sensors](entities.md) | sensor |
+| P38, P39, P45 to P48 | Exhaust and supply air now (%), temperatures T1 to T4 | `return_air_level`, `supply_air_level`, [temperatures](entities.md#temperatures) | sensor |
+| | Fan speeds, bypass, hours | [fans](entities.md#fans-and-level), [bypass](entities.md#bypass-and-frost-protection), [hours](entities.md#operating-hours) | sensor |
 | | Switching inputs | `l1_switch_input`, `l2_switch_input`, `bathroom_switch_input`, `bathroom_switch_2_input`, `kitchen_hood_switch_input`, `external_filter_input`, `heat_recovery_input` | binary sensor |
 
 To see what the panel and the unit say to each other, see
@@ -150,29 +142,22 @@ the supply fan warms the supply air, and the supply sensor sits behind it.
 `supply_air_efficiency` gives the supply side,
 `(T2 supply - T1 outside) / (T3 return - T1 outside)`, for comparison.
 
-Both are unknown while the bypass is open, while the unit reports frost protection
-in `E2`, while a fan stands still, and while return and outside air differ by less
-than `efficiency_min_temperature_difference` (default 5 K), because small
-differences make the ratio meaningless. It is [not
-known](open-points.md#questions-and-how-to-settle-them) whether a ComfoAir 160
-reports frost protection while it only slows the supply fan down; the values are
-wrong then. Values are limited to 0..100 %.
+Both are unknown while the bypass is open, while the unit reports frost protection, while a fan stands still, and
+while return and outside air differ by less than `efficiency_min_temperature_difference` (normally 5 °C), because small
+differences make the ratio meaningless. It is [not known](open-points.md#questions-and-how-to-settle-them) whether a
+ComfoAir 160 reports frost protection while it only slows the supply fan down. If it does not, the values are wrong
+during that time. Values are limited to 0..100 %.
 
-A value is calculated for every temperature reply. The ESP also sees the unit's
-replies to a connected panel, so with a panel this can be every one or two
-seconds. Use a time-based filter: `throttle_average` ignores unknown values
-and sends one value per period.
-
-This example gives a very steady value:
+A value is calculated for every temperature reply, with a wall panel every one or two seconds. The levels send the mean
+of a minute for `heat_recovery_efficiency`. This example gives a very steady value:
 
 ```yaml
 comfoair:
   heat_recovery_efficiency:
-    name: Heat recovery efficiency
+    name: Heat recovery
     filters:
-      # One-minute mean, then a five-minute moving mean every minute.
-      - throttle_average: 60s
-      - sliding_window_moving_average:
+      - throttle_average: 60s # leave this line out with a level, it has it already
+      - sliding_window_moving_average: # the mean of the last five minutes
           window_size: 5
           send_every: 1
 ```

@@ -121,7 +121,7 @@ static const FrameSample MESSAGES[] = {
     {"10 3C 4E 52 43", "outside 10.0, supply 19.0, return 21.0, exhaust 13.5 C"},
     {"12 00", "no key pressed"},
     {"14 00 80 FF 10", "1: 0.0 V, 2: 5.0 V, 3: 10.0 V, 4: 0.6 V"},
-    {"35 04 0E 05 54 12", "Wed 14:05, room 22.0 C, panel v1.2"},
+    {"35 04 0E 05 54 12", "Wed 14:05, room 22.0 C, panel v1.02"},
     {"37 00 06 00 00 00 00 02", "mode 96 ms, status 02"},
     {"37 00 00 00 00 00 00 03", "no key, status 03"},
     {"38 04 0E 05 1E 64", "Wed 14:05, backlight 100 %, timeout 30"},
@@ -143,10 +143,10 @@ static const FrameSample MESSAGES[] = {
     {"9E 11 01 10 00 64 32 00 64 32 00 64 32 00 64 32 0A 5A 28 01",
      "present: 1, RF, 1 0-100 % set 50 regulate, 2 0-100 % set 50 control, 3 0-100 % set 50 control, 4 0-100 % set 50 "
      "control, RF 10-90 % set 40 control negative, priority weekly program"},
-    {"A2 00 06 43 42 43 20 20 20 20 20 20 76 12 34", "CBC v0.06, CC Ease v1.2, CC Luxe v3.4"},
+    {"A2 00 06 43 42 43 20 20 20 20 20 20 76 12 34", "CBC v0.06, CC-Ease v1.02, CC-Luxe v3.04"},
     {"AA 01 28 3C 2A 05 11 01 02",
      "status 1, evaporator 0.0, condenser 10.0, outlet 1.0 C, fans +5 %, condenser sensor fault, no communication, "
-     "version 1.2"},
+     "v1.02"},
     {"CA 05 1E 00 3C 10 0A 1E 07",
      "bathroom switch on 5 off 30 min, L1 off 0 min, boost 60 min, filter 16 weeks, RF high 10/30 min, kitchen hood "
      "off 7 min"},

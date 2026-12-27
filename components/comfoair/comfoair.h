@@ -322,7 +322,9 @@ public:
       traits.set_supported_modes({climate::CLIMATE_MODE_FAN_ONLY});
     traits.set_visual_min_temperature(COMFOAIR_MIN_SUPPORTED_TEMP);
     traits.set_visual_max_temperature(COMFOAIR_MAX_SUPPORTED_TEMP);
-    traits.set_visual_temperature_step(COMFOAIR_SUPPORTED_TEMP_STEP);
+    traits.set_visual_target_temperature_step(COMFOAIR_SUPPORTED_TEMP_STEP);
+    // The sensors send a mean. With 0.5 here, Home Assistant would round it to half degrees again.
+    traits.set_visual_current_temperature_step(0.1f);
     traits.set_supported_fan_modes({
         climate::CLIMATE_FAN_LOW,
         climate::CLIMATE_FAN_MEDIUM,
@@ -361,10 +363,7 @@ public:
     }
     else if (call.get_fan_mode().has_value())
     {
-      auto wanted = *call.get_fan_mode();
-      // ESPHome rejects Off before it gets here, because it is not offered.
-      if (wanted == climate::CLIMATE_FAN_OFF)
-        wanted = climate::CLIMATE_FAN_QUIET;
+      const auto wanted = *call.get_fan_mode();
       for (uint8_t level = this->climate_auto_fan_mode_ ? 0 : 1; level < 5; level++)
       {
         if (LEVEL_FAN_MODES[level] != wanted)
@@ -406,7 +405,7 @@ public:
       this->log_connector_board_version_();
     if (this->has_proxy_uart_)
     {
-      ESP_LOGCONFIG(TAG, "  Display proxy UART: enabled (CCEase / ComfoSense)");
+      ESP_LOGCONFIG(TAG, "  Wall panel through proxy_uart: enabled");
     }
   }
 
@@ -442,7 +441,7 @@ public:
       }
       return;
     }
-    // A write is confirmed by the level reply. Ask again every second while a
+    // A write is confirmed by the level reply. Ask again, at most once a second, while a
     // level or fan level write waits for its confirmation: a reply that came
     // too early to be checked would otherwise leave it to the next poll cycle.
     // Without a pending check, an unanswered readback is asked again at most
@@ -614,7 +613,6 @@ public:
   void error_reset() { this->reset_errors(); }
   void filter_reset() { this->reset_filters(); }
 
-  void set_uart_component(uart::UARTComponent *parent) { set_uart_parent(parent); }
   void set_proxy_uart_component(uart::UARTComponent *proxy)
   {
     this->uart_proxy_.set_uart_parent(proxy);
@@ -625,7 +623,7 @@ public:
 
   void set_level(int level) { set_level_(level); }
   // Set the unit's RS232 mode (command 0x9B): 0 = end, 1 = PC only,
-  // 3 = PC master, 4 = PC log mode. For tests beside a wall panel.
+  // 3 = PC master, 4 = PC log mode.
   bool set_rs232_mode(uint8_t mode)
   {
     if (mode != 0 && mode != 1 && mode != 3 && mode != 4)
@@ -638,7 +636,7 @@ public:
     return send_control_command_(CMD_SET_RS232_MODE, command, sizeof(command));
   }
   // RS232 mode from the unit's last reply 0x9C (-1: none seen): 0 = without
-  // connection, 1 = PC only, 2 = CC Ease only, 3 = PC master, 4 = PC log mode.
+  // connection, 1 = PC only, 2 = panel only, 3 = PC master, 4 = PC log mode.
   int rs232_mode() const { return this->rs232_mode_; }
   // Press a key of a CC-Ease (see ComfoAirKey, command 0x37) for hold x 16 ms.
   // The release follows by itself. Returns false while a press or a release waits.
@@ -697,7 +695,6 @@ public:
     if (!this->status_payload_valid_)
     {
       ESP_LOGW(TAG, "Unit size cannot be changed before initial status is received");
-      this->publish_size_entities_(this->current_unit_size_);
       return false;
     }
     ESP_LOGI(TAG, "Setting unit size to %s", name);
@@ -720,7 +717,7 @@ public:
     if (!this->fan_levels_valid_ || !this->fan_level_allowed_(side, level, value))
     {
       ESP_LOGW(TAG,
-               "Fan level change to %.1f rejected: need confirmed device settings, absent 0 or 15-97, low 16-98, "
+               "Fan level change to %.1f rejected: need the settings of the unit, absent 0 or 15-97, low 16-98, "
                "medium 17-99, high 18-100, and every level above the one below",
                value);
     }
@@ -1005,7 +1002,7 @@ protected:
   {
     if (!this->fan_levels_valid_)
     {
-      ESP_LOGW(TAG, "Cannot change fan settings before a complete device response");
+      ESP_LOGW(TAG, "Cannot change fan settings before the unit has sent them");
       return;
     }
     if (send_control_command_(CMD_SET_VENTILATION_LEVEL, this->fan_levels_, sizeof(this->fan_levels_)))
@@ -1044,7 +1041,7 @@ protected:
   {
     if (!this->fan_levels_valid_ || !this->fan_level_allowed_(0, 0, exhaust) || !this->fan_level_allowed_(1, 0, supply))
     {
-      ESP_LOGW(TAG, "Absent level change to %u/%u %% rejected: need confirmed device settings and absent below low",
+      ESP_LOGW(TAG, "Absent level change to %u/%u %% rejected: need the settings of the unit and absent below low",
                exhaust, supply);
       return false;
     }
@@ -1062,12 +1059,11 @@ protected:
     return true;
   }
 
-  // The absent level, or for a stopped fan its last running value. Low may have been lowered meanwhile.
+  // The last absent level that was not 0 %. Low may have been lowered meanwhile.
   uint8_t running_absent_level_(uint8_t side) const
   {
-    const uint8_t level = this->fan_levels_[fan_level_byte_(side, 0)];
     const int low = this->fan_levels_[fan_level_byte_(side, 1)];
-    return level != 0 ? level : std::min<int>(this->absent_restore_[side], std::max<int>(FAN_LEVEL_MIN[0], low - 1));
+    return std::min<int>(this->absent_restore_[side], std::max<int>(FAN_LEVEL_MIN[0], low - 1));
   }
 
   // Leave Off: let both fans run again while absent.
@@ -1075,7 +1071,8 @@ protected:
   {
     if (!this->climate_off_mode_ || !this->fan_levels_valid_)
       return;
-    if (this->fan_levels_[0] != 0 && this->fan_levels_[3] != 0)
+    // Only one of them at 0 % is a setting of its own, not Off.
+    if (this->fan_levels_[0] != 0 || this->fan_levels_[3] != 0)
       return;
     this->set_absent_levels_(this->running_absent_level_(0), this->running_absent_level_(1));
   }
@@ -1087,8 +1084,7 @@ protected:
     if (!this->time_delays_valid_ || !std::isfinite(value) || std::floor(value) != value ||
         value < TIME_DELAY_MIN[index] || value > TIME_DELAY_MAX[index])
     {
-      ESP_LOGW(TAG,
-               "Time delay %u change to %.1f rejected: need confirmed device settings and an integer from %u to %u",
+      ESP_LOGW(TAG, "Time delay %u change to %.1f rejected: need the settings of the unit and an integer from %u to %u",
                index, value, TIME_DELAY_MIN[index], TIME_DELAY_MAX[index]);
       this->publish_time_delay_numbers_();
       return false;
@@ -1151,7 +1147,6 @@ protected:
     if (!this->status_payload_valid_)
     {
       ESP_LOGW(TAG, "Option cannot be changed before the initial status is received");
-      this->option_switches_[option]->publish_state(!state);
       return;
     }
     const uint8_t mask = OPTION_MASKS[option], before = this->status_payload_[OPTION_BYTES[option]];
@@ -1670,13 +1665,6 @@ protected:
 
   void txMessageTo_(uart::UARTDevice &dst, uint8_t message_au8[])
   {
-    // add 2 bytes "START"
-    // copy "COMMAND" and "SIZE"
-    // copy "DATA" and double each 0x07 in data area
-    // add "CHECKSUM" and escape it when needed
-    // add 2 bytes "STOP"
-    // transmit everything to Serial
-
 #if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE
     if (message_au8[2] == 0)
     {
@@ -1745,7 +1733,7 @@ protected:
     while (idx <= message_au8[2] + 2)
     {
       // sum up all message bytes including
-      // "Kommando", "Anzahl Daten" and "Daten"
+      // command, length and data
       sum = sum + message_au8[idx];
       idx++;
     }
@@ -1812,11 +1800,8 @@ protected:
     else if (*index_u8 > 1U && !escaped_marker_(rxBuffer, *index_u8) && rxBuffer[*index_u8 - 1] == 0x07 &&
              rxBuffer[*index_u8] == 0xF0)
     {
-      // This has to be the start of a new message.
-      //
-      // This assumption is true as long as there is no Kommando 0x.. 0x07
-      // followed by a size of 0xF0. But afaik the Kommando 0x00 0x07 is of
-      // size 3 and other 0x.. 0x07 commands are unknown.
+      // The start of a new message: a 0x07 in the data is doubled, and
+      // escaped_marker_ knows the messages with the length 0x07.
       rxBuffer[0] = 0x07;
       rxBuffer[1] = 0xF0;
       *index_u8 = 2U;
@@ -1905,16 +1890,10 @@ protected:
 
   uint8_t isolateRxMessage_(uint8_t rxBuffer[], uint8_t size)
   {
-    // remove "START" (2 bytes)
-    // copy "COMMAND" and "SIZE" (3 bytes)
-    // copy "DATA" while removing doubled 0x07 in data area if applicable
-    // copy "Checksum"
-    // remove/ignore "STOP" (2 bytes)
-    // return resulting size of array
     uint8_t read_idx_u8 = 2U; // skip/remove/ignore "START"-bytes
     uint8_t write_idx_u8 = 0U;
 
-    // copy "COMAND" and "SIZE"
+    // copy "COMMAND" and "SIZE"
     while (read_idx_u8 < 5U)
     {
       rxBuffer[write_idx_u8] = rxBuffer[read_idx_u8];
@@ -1978,7 +1957,8 @@ protected:
         this->read_display_(data);
       else if (message[0] == 0 && number == RES_SET_RS232_MODE && length >= 1)
         this->read_rs232_mode_(data[0]);
-      this->log_undecoded_reply_(number, data, length);
+      else
+        this->log_undecoded_reply_(number, data, length);
       return false;
     }
     if (message[0] != 0 || length < reply.length)
@@ -2079,9 +2059,8 @@ protected:
   {
     this->level_reply_wanted_ = false;
     ESP_LOGD(TAG, "Level %02X", data[8]);
-    ESP_LOGV(TAG,
-             "Off ab %i - Off zu %i - Low ab %i - Low zu %i - Middle ab %i - Middle zu %i - High ab %i - High zu %i",
-             data[0], data[3], data[1], data[4], data[2], data[5], data[10], data[11]);
+    ESP_LOGV(TAG, "Supply/exhaust: absent %i/%i, low %i/%i, medium %i/%i, high %i/%i %%", data[3], data[0], data[4],
+             data[1], data[5], data[2], data[11], data[10]);
 
     publish_(return_air_level, data[6]);
     publish_(supply_air_level, data[7]);
@@ -2190,7 +2169,7 @@ protected:
     for (uint8_t i = 0; i < 7; i++)
       publish_(temperatures[i].first, data[5] & 1 << i ? raw_temperature(temperatures[i].second) : NAN);
     const uint8_t source = this->climate_use_supply_air_ ? 2 : 3;
-    // Prefer the configured sensor's filtered state (moving average by
+    // Prefer the configured sensor's filtered state (mean of a minute by
     // default), so the climate shows the same smoothed value as the sensor.
     sensor::Sensor *source_sensor = this->climate_use_supply_air_ ? supply_air_temperature : return_air_temperature;
     if (!(data[5] & 1 << (source - 1)))
@@ -2445,7 +2424,7 @@ protected:
       return any_({l1_switch_input, l2_switch_input, bathroom_switch_input, kitchen_hood_switch_input,
                    external_filter_input, heat_recovery_input, bathroom_switch_2_input});
     default:
-      return true; // The component itself needs it, or accessories_ has checked.
+      return true; // Always asked for, or accessories_ has checked.
     }
   }
 
@@ -3236,12 +3215,7 @@ public:
   }
 #endif
 
-  void set_size_select(ComfoAirSizeSelect *size_select)
-  {
-    this->attach_(this->size_select_, size_select, 0);
-    if (const char *name = unit_size_name_(this->current_unit_size_))
-      size_select->publish_state(name);
-  }
+  void set_size_select(ComfoAirSizeSelect *control) { this->attach_(this->size_select_, control, 0); }
 
   void add_key_button(ComfoAirKeyButton *button, uint8_t keys, uint8_t hold)
   {

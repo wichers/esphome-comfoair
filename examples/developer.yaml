@@ -23,8 +23,9 @@ comfoair:
     disabled_by_default: true
 
   # The keys of a CC-Ease, disabled in Home Assistant until you enable them.
-  # WARNING: in a menu, plus and minus change settings of the unit, and holding the mode key resets
-  # the filter hours. Look at the panel display before each press, and stay out of the menu P75.
+  # WARNING: in a menu, plus and minus change settings of the unit. The mode key can stop the supply
+  # fan, which is dangerous with a stove or open fireplace, and holding it can reset the filter hours.
+  # Look at the panel display before each press, and stay out of the menu P75.
   fan_key:
     name: Fan key
   mode_key:

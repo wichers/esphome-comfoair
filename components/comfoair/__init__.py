@@ -128,7 +128,7 @@ CONF_FRAME_CATALOGUE = "frame_catalogue"
 CONF_CHANGED_FRAME = "changed_frame"
 CONF_PANEL_DISPLAY = "panel_display"
 CONF_READ_ALL_DATA = "read_all_data"
-# Values that a wall panel or a radio sender tells without being asked, or the unit a Combiflow.
+# Only overheard: from a wall panel or a radio sender, or from the unit to a Combiflow.
 CONF_PANEL_ROOM_TEMPERATURE = "panel_room_temperature"
 CONF_PANEL_VERSION = "panel_version"
 CONF_PANEL_CLOCK = "panel_clock"
@@ -207,7 +207,7 @@ HIDDEN = {cv.Optional(CONF_DISABLED_BY_DEFAULT, default=True): cv.boolean}
 
 
 def _measurement_schema(*, device_class=DEVICE_CLASS_EMPTY, accuracy_decimals=0, **kwargs):
-    """Keep measurement defaults consistent without changing entity metadata."""
+    """A sensor with the usual settings of a measurement."""
     return sensor.sensor_schema(
         device_class=device_class,
         accuracy_decimals=accuracy_decimals,
@@ -290,7 +290,7 @@ def _validate_limits(config):
 
 
 # Device limits per fan level (P30..P37 in the installer manual). Absent also
-# accepts 0, which stops that fan; the unit rejects 1..14.
+# accepts 0, which stops that fan; 1..14 is not allowed.
 FAN_LEVEL_LIMITS = {
     "absent": (0, 97),
     "low": (16, 98),
@@ -299,33 +299,14 @@ FAN_LEVEL_LIMITS = {
 }
 
 
-def _fan_level_schema(level):
-    """Device readings initialize fan levels; YAML must not override calibration."""
-    low, high = FAN_LEVEL_LIMITS[level]
-    return cv.All(
-        number.number_schema(
-            ComfoAirSettingNumber,
-            unit_of_measurement=UNIT_PERCENT,
-            icon=ICON_FAN,
-            entity_category=ENTITY_CATEGORY_CONFIG,
-        ).extend(
-            {
-                cv.Optional(CONF_MIN_VALUE, default=low): cv.int_range(min=low, max=high),
-                cv.Optional(CONF_MAX_VALUE, default=high): cv.int_range(min=low, max=high),
-                cv.Optional(CONF_STEP, default=1): cv.int_range(min=1, max=80),
-                **HIDDEN,
-            }
-        ),
-        _validate_limits,
-    )
-
-
 def _setting_number_schema(low, high, *, unit, icon, step=1, **kwargs):
     """A writable unit setting; the unit's reply sets its value, YAML only the UI limits."""
     if isinstance(step, int):
+        limit = cv.int_range(min=low, max=high)
         step_validator = cv.int_range(min=1, max=high - low)
     else:
         # Half-degree settings accept multiples of the device step only.
+        limit = cv.float_range(min=low, max=high)
         step_validator = cv.one_of(0.5, 1, 1.5, 2, float=True)
     return cv.All(
         number.number_schema(
@@ -336,8 +317,8 @@ def _setting_number_schema(low, high, *, unit, icon, step=1, **kwargs):
             **kwargs,
         ).extend(
             {
-                cv.Optional(CONF_MIN_VALUE, default=low): cv.float_range(min=low, max=high),
-                cv.Optional(CONF_MAX_VALUE, default=high): cv.float_range(min=low, max=high),
+                cv.Optional(CONF_MIN_VALUE, default=low): limit,
+                cv.Optional(CONF_MAX_VALUE, default=high): limit,
                 cv.Optional(CONF_STEP, default=step): step_validator,
                 **HIDDEN,
             }
@@ -643,9 +624,9 @@ helper_comfoair = {
     },
     "number": {
         **{
-            f"{side}_air_level_{level}": _fan_level_schema(level)
+            f"{side}_air_level_{level}": _percent_number_schema(low, high, ICON_FAN)
             for side in ("return", "supply")
-            for level in FAN_LEVEL_LIMITS
+            for level, (low, high) in FAN_LEVEL_LIMITS.items()
         },
         "bathroom_switch_on_delay": _minutes_number_schema(0, 15),
         "bathroom_switch_off_delay": _minutes_number_schema(0, 120),
@@ -857,7 +838,7 @@ def final_validate(config):
     if CONF_PROXY_UART_ID in config and CONF_TAP_UART_ID in config:
         raise cv.Invalid(
             f"{CONF_TAP_UART_ID} is not needed with {CONF_PROXY_UART_ID}, "
-            "which already receives everything the display sends",
+            "which already receives everything the wall panel sends",
             path=[CONF_TAP_UART_ID],
         )
     for key in PANEL_OPTIONS:

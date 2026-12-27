@@ -1,8 +1,8 @@
 # Changelog
 
 ComfoAir Unleashed is based on [wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair) and counts its versions
-on its own, starting at 1.0.0. The changes of the original are in
-[its own changelog](#versions-of-the-original). ESPHome itself has a separate version.
+on its own, starting at 1.0.0. What changed in the original up to its version 1.1.0 is in
+[its own changelog](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md).
 
 ## [Unleashed 1.0.0]
 
@@ -26,7 +26,7 @@ December 2026. The first version, compared here with version 1.1.0 of the origin
   enthalpy exchanger and cooling unit. **Not tested on a unit that has them.**
 - `heat_recovery_efficiency`, `supply_air_efficiency` and `filter_weeks_remaining`, the state of the switch inputs, the
   versions of the parts, `error_active`, and one `..._sensor_present` for each temperature sensor.
-- What a wall panel or a radio remote control sends and the unit tells a Combiflow, for example
+- Values heard from a wall panel or a radio remote control, or sent to a Combiflow, for example
   `panel_room_temperature`.
 - A [recorder](doc/recording.md) for the serial line: `frame_log`, `frame_catalogue`, `read_all_data`, `changed_frame`,
   `panel_display` and `tap_uart`.
@@ -41,14 +41,15 @@ December 2026. The first version, compared here with version 1.1.0 of the origin
 - **Beside a wall panel** the ESP sends only in the pause after a reply to the panel, one message per pause. It checks
   a level and the fan percentages with the next replies and sends them again up to three times. On a ComfoAir 160 with a
   ComfoSense a change took up to 13 seconds before and sometimes got lost; now it takes about 2.
-- As soon as the unit reports a new power of the fans, the ESP also asks for their speed every 2 seconds for a
+- As soon as the unit reports a new fan percentage, the ESP also asks for the rpm every 2 seconds for a
   minute. The other values come as before.
 - The temperatures T1 to T4 send the mean of a minute once a minute (`throttle_average: 60s`). `filters:` replaces it.
 - The climate entity shows the supply air (T2). `climate_temperature_source: return_air` brings the return air back.
+  It shows tenths of a degree now, not only half degrees.
 - Fan percentages accept the range of the installer menu: absent 0 or 15 to 97, low 16 to 98, medium 17 to 99, high
   18 to 100. Each level must be above the one below. A refused change goes back to the value of the unit.
 - T1 to T4 are only set by the reply 0xD2, no longer by 0x10, which does not tell which sensors are there.
-- Damaged replies are in the log at debug level, no longer as warnings. The other lines of the log are different, too.
+- Damaged replies are in the log at debug level, no longer as warnings.
 
 ### Removed
 
@@ -71,8 +72,3 @@ December 2026. The first version, compared here with version 1.1.0 of the origin
 - `intake_fan_speed_rpm` and `exhaust_fan_speed_rpm` ignored `accuracy_decimals`.
 - After 49.7 days without an answer `connected` turned on again for a while and `response_age` began at 0 again.
 - With `proxy_uart`, the messages 0x33, 0x35 and 0x39 of the panel kept the line reserved until a timeout.
-
-## Versions of the original
-
-ComfoAir Unleashed started from version 1.1.0 of the original. What changed up to then is in the
-[changelog of wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md).

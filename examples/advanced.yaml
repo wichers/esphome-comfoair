@@ -2,9 +2,9 @@
 #
 # For people who want to do in Home Assistant what they can do at the wall panel without the code
 # of the installer: boost, single fans, delays, filter interval, commissioning and self-test.
-# Only at the panel: weekly program, clock, switching a cooker hood.
+# Only at the panel: weekly program, clock, switching a kitchen hood.
 #
-# Everything marked "hidden" is disabled in Home Assistant until you enable it at the device.
+# Everything marked "disabled" is off in Home Assistant until you enable it at the device.
 
 esphome:
   min_version: 2026.9.0
@@ -33,14 +33,14 @@ comfoair:
   auto_mode_active: # always off with a ComfoSense, that panel keeps AUTO to itself
     name: AUTO at the panel
 
-  # Hidden. WARNING: leave it disabled in a home with a stove or open fireplace that takes its air
+  # Disabled. WARNING: leave it disabled in a home with a stove or open fireplace that takes its air
   # from the room. Running only the exhaust fan can draw smoke into the room.
   # To be sure, write "balance_select: !remove" below "comfoair:" in your own YAML.
   balance_select:
     name: Fans
     disabled_by_default: true
 
-  # Hidden: the delays and times, P20 to P27. Wait two minutes between two changes.
+  # Disabled: the delays and times, P20 to P27. Wait two minutes between two changes.
   boost_ventilation_time: # P27
     name: Boost ventilation time
   filter_warning_interval: # P24
@@ -74,10 +74,10 @@ comfoair:
   p94_active:
     name: Analog input is in control
 
-  # Hidden. WARNING: not in frost. The flaps of the bypass and of the frost protection stay closed
+  # Disabled. WARNING: not in frost. The flaps of the bypass and of the frost protection stay closed
   # for up to 30 minutes.
   init_mode:
     name: Commissioning (INIT)
-  # Hidden. Both fans run at full speed and the flaps move. It ends by itself.
+  # Disabled. Both fans run at full speed and the flaps move. It ends by itself.
   self_test:
     name: Self-test

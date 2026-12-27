@@ -204,9 +204,9 @@ public:
   // versions, temperatures, status and faults.
   uint8_t request(uint8_t position) const
   {
-    static const uint8_t requests[] = {
-        CMD_GET_ANALOG_VALUES, CMD_GET_ANALOG_INPUTS,           CMD_EWT_POST_HEATING, CMD_GET_COOLING_STATUS,
-        CMD_GET_RF_STATUS,     CMD_GET_LAST_8_TIMES_PREHEATING, CMD_GET_BUTTON_STATUS};
+    static const uint8_t requests[] = {CMD_GET_ANALOG_VALUES,  CMD_GET_ANALOG_INPUTS, CMD_EWT_POST_HEATING,
+                                       CMD_GET_COOLING_STATUS, CMD_GET_RF_STATUS,     CMD_GET_LAST_8_TIMES_PREHEATING,
+                                       CMD_GET_BUTTON_STATUS};
     for (const uint8_t request : requests)
       if (this->needs(request) && position-- == 0)
         return request;

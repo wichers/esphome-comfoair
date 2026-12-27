@@ -14,11 +14,9 @@ python -m venv .venv
 .venv/bin/python -m ruff check components tests .github/scripts
 ```
 
-Run the repository tests once after implementation is complete. Add a focused
-regression for changed behavior, especially parser escapes, payload lengths,
-optional entities, control confirmation and proxy timing. Format only changed
-C/C++ files at the end; use `.clang-format`. CI performs firmware builds across
-supported ESPHome versions and frameworks; a local full build is optional.
+Run the tests before you open the pull request, and add one for what you changed. Format the C++ files
+you touched with `.clang-format`. CI builds the firmware for all supported ESPHome versions and boards,
+so you do not have to.
 
 Never commit installation secrets or generated build files.
 
@@ -32,9 +30,8 @@ To report another model, use the form
 Maintainers: add the messages of a report to `tests/recorder_test.h` as real recordings,
 and do not describe made-up frames as recordings.
 
-Before reporting a bug, include the component tag/commit, ESPHome version, board,
-unit model/firmware, proxy use, redacted YAML, and the relevant DEBUG log. Never
-attach Wi-Fi/API/OTA/MQTT credentials or unredacted secrets.yaml.
+To report a bug, use the form
+[Bug report](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=bug.yml).
 
 Maintainers: require passing ESPHome checks before merging.
 
