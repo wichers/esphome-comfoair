@@ -29,3 +29,30 @@ comfoair:
     name: Low return air
   sync_fan_levels:
     name: Sync fan levels
+  frame_log:
+    name: Frame log
+  frame_catalogue:
+    name: Frame catalogue
+  changed_frame:
+    name: Changed frame
+  panel_display:
+    name: Panel display
+  read_all_data:
+    name: Read all data
+  analog_input_1_voltage:
+    name: Analog input 1 voltage
+  analog_input_1_enabled:
+    name: Analog input 1 enabled
+  mode_key:
+    name: Mode key
+  init_mode:
+    name: INIT
+  rs232_mode_select:
+    name: RS232 mode
+  settings_reset:
+    name: Settings reset
+  settings_reset_password:
+    name: Settings reset password
+    password: Not a real one
+  postheating_target_temperature:
+    name: Post-heating target temperature

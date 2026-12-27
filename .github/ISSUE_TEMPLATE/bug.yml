@@ -5,7 +5,7 @@ body:
     id: environment
     attributes:
       label: Installation
-      description: Component tag/commit, ESPHome version, board/framework, unit model/firmware, and whether proxy_uart is enabled.
+      description: Component tag/commit, level (easy, advanced, installer, developer or your own YAML), ESPHome version, board/framework, unit model/firmware, and whether proxy_uart is enabled.
     validations:
       required: true
   - type: textarea
@@ -19,6 +19,6 @@ body:
     id: evidence
     attributes:
       label: Redacted YAML and relevant DEBUG logs
-      description: Remove all Wi-Fi, API, OTA and MQTT credentials. Do not attach secrets.yaml.
+      description: Remove all Wi-Fi, API, OTA and MQTT credentials, and the recorder lines of the messages 3E, 40 and E6 (radio address). Do not attach secrets.yaml.
     validations:
       required: true

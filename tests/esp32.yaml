@@ -7,3 +7,53 @@ esp32:
 uart:
   tx_pin: GPIO17
   rx_pin: GPIO16
+comfoair:
+  frame_log:
+    name: Frame log
+  frame_catalogue:
+    name: Frame catalogue
+  changed_frame:
+    name: Changed frame
+  panel_display:
+    name: Panel display
+  read_all_data:
+    name: Read all data
+  # Some of each kind of the accessories.
+  analog_input_1_voltage:
+    name: Analog input 1 voltage
+  analog_input_1:
+    name: Analog input 1
+  analog_input_1_enabled:
+    name: Analog input 1 enabled
+  analog_input_1_mode:
+    name: Analog input 1 mode
+  analog_input_1_setpoint:
+    name: Analog input 1 setpoint
+  priority_select:
+    name: Priority
+  ewt_low_temperature:
+    name: EWT low temperature
+  postheating_speed_up:
+    name: More air while post-heating
+  rf_module_present:
+    name: RF module
+  cooling_faults:
+    name: Cooling faults
+  error_active:
+    name: Error active
+  # Some of each kind of what a wall panel can do and show.
+  clock_key:
+    name: Clock key
+  init_mode:
+    name: INIT
+  rs232_mode_select:
+    name: RS232 mode
+    modes: [panel, pc_master]
+  running_level:
+    name: Running level
+  external_filter_full:
+    name: External filter
+  rf_telegram:
+    name: RF telegram
+  combiflow_filter_full:
+    name: Combiflow filter

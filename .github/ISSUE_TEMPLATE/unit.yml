@@ -1,0 +1,34 @@
+name: Report your unit
+description: It works, or it does not. Both help. Takes about five minutes.
+title: "Unit: "
+body:
+  - type: input
+    id: unit
+    attributes:
+      label: Unit and wall panel
+      description: The model as on the type plate, without the serial number, and what is built in, for example a preheater.
+      placeholder: ComfoAir 350 Luxe with preheater, CC-Ease
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of ComfoAir Unleashed, board, and where it is connected
+      placeholder: 1.0.0, ESP32, 9-pin socket
+    validations:
+      required: true
+  - type: textarea
+    id: readout
+    attributes:
+      label: Read all data
+      description: Open the log of the ESP in the ESPHome Device Builder, press the button "Read all data" in Home Assistant, and paste the lines from "Reading all data from the unit" to "Readout finished". Delete the line "Read E6", it contains the address of your radio network. If the unit does not answer at all, write that.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What works, and what does not?
+      description: Compare the temperatures, the level, the filter and the faults with your wall panel. If you like, choose Low, Medium and High in Home Assistant. Does the unit follow, and does the panel still work? Write also what you did not try.
+    validations:
+      required: true

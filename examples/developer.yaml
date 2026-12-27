@@ -1,0 +1,201 @@
+# ComfoAir Unleashed, level 4: developer. It contains installer.yaml.
+#
+# For people who want to find out more about the unit or help this project. It adds the recorder,
+# the keys of a CC-Ease, second sources of known values, and values nobody understands yet.
+# How to use it: doc/recording.md. What is still open: doc/open-points.md.
+
+esphome:
+  min_version: 2026.9.0
+
+packages:
+  installer: !include installer.yaml
+
+comfoair:
+  # The recorder. Its results are in the log of the ESP.
+  frame_log: # Disabled after every start
+    name: Frame log
+  frame_catalogue:
+    name: Frame catalogue
+  panel_display: # what a CC-Ease would show
+    name: Panel display
+  changed_frame: # enable it only for a recording, it fills the history
+    name: Changed frame
+    disabled_by_default: true
+
+  # The keys of a CC-Ease, disabled in Home Assistant until you enable them.
+  # WARNING: in a menu, plus and minus change settings of the unit, and holding the mode key resets
+  # the filter hours. Look at the panel display before each press, and stay out of the menu P75.
+  fan_key:
+    name: Fan key
+  mode_key:
+    name: Mode key
+  clock_key:
+    name: Clock key
+  temperature_key:
+    name: Temperature key
+  plus_key:
+    name: Plus key
+  minus_key:
+    name: Minus key
+  weekly_program_keys: # fan and clock together
+    name: Weekly program keys
+  key_status: # misses most presses
+    name: Pressed key
+
+  # Who controls the unit, disabled in Home Assistant until you enable it.
+  # WARNING: "PC master" locks the wall panel until you choose "Panel" again.
+  rs232_mode_select:
+    name: RS232 mode
+
+  # Connection and versions.
+  response_age: # without the filter it sends a value every second
+    name: Age of the last answer
+    filters:
+      - or:
+          - throttle: 10min
+          - delta: 5.0
+  component_version:
+    name: ComfoAir Unleashed version
+  bootloader_version:
+    name: Bootloader
+  connector_board_version:
+    name: Connector board
+  cc_ease_version:
+    name: CC-Ease version
+  cc_luxe_version:
+    name: CC-Luxe version
+
+  # The level and the fans, from other messages than in the levels before.
+  ventilation_level: # -1 Auto, 0 Absent to 3 High
+    name: Level as a number
+  boost_ventilation_active: # unknown while the display is missing
+    name: Boost ventilation is running
+  supply_air_level:
+    name: Supply fan target
+  return_air_level:
+    name: Exhaust fan target
+  supply_fan_active:
+    name: Supply fan is running
+  supply_air_efficiency:
+    name: Heat recovery on the supply side
+  time_delay_active: # the "t" on the display
+    name: Time delay is running
+  init_mode_active:
+    name: Commissioning is running
+
+  # Filter, bypass, preheater and frost protection, also from other messages.
+  filter_status: # Ok, Full or H2O
+    name: Filter status
+  internal_filter_full:
+    name: Internal filter full
+  p14_active:
+    name: P14 filter warning
+  bypass_valve:
+    name: Bypass position
+  bypass_step:
+    name: Bypass step
+  p91_active:
+    name: P91 bypass open
+  preheating_state:
+    name: Preheater valve open
+    device_class: opening
+  preheating_history: # temperatures of its last eight runs
+    name: Preheater history
+  frost_symbol_active:
+    name: Snowflake on the display
+  p95_active:
+    name: P95 frost protection
+  frost_protection_minutes:
+    name: Frost protection minutes
+  p19_active:
+    name: P19 more air for the kitchen hood
+
+  # Not understood yet.
+  bypass_factor:
+    name: Bypass factor
+  bypass_correction:
+    name: Bypass correction
+  motor_current_bypass:
+    name: Bypass motor current
+  motor_current_preheating:
+    name: Preheater motor current
+  p17_active:
+    name: P17
+  p18_active:
+    name: P18
+  enthalpy_coefficient:
+    name: Enthalpy exchanger coefficient
+  enthalpy_timer:
+    name: Enthalpy exchanger timer
+  postheating_power:
+    name: Post-heater power
+  postheating_power_i:
+    name: Post-heater control value
+
+  # Which temperature sensors the unit has.
+  outside_air_sensor_present:
+    name: Outside air sensor installed
+  supply_air_sensor_present:
+    name: Supply air sensor installed
+  return_air_sensor_present:
+    name: Return air sensor installed
+  exhaust_air_sensor_present:
+    name: Exhaust air sensor installed
+  ewt_sensor_present:
+    name: Ground heat exchanger sensor installed
+  reheating_sensor_present:
+    name: Post-heater sensor installed
+  kitchen_hood_sensor_present:
+    name: Kitchen hood sensor installed
+
+  # What the analog inputs measure and ask for.
+  analog_input_1_voltage:
+    name: Analog input 1 voltage
+  analog_input_1_supply_demand:
+    name: Analog input 1 supply air demand
+  analog_input_1_exhaust_demand:
+    name: Analog input 1 exhaust air demand
+  analog_input_2_voltage:
+    name: Analog input 2 voltage
+  analog_input_2_supply_demand:
+    name: Analog input 2 supply air demand
+  analog_input_2_exhaust_demand:
+    name: Analog input 2 exhaust air demand
+  analog_input_3_voltage:
+    name: Analog input 3 voltage
+  analog_input_3_supply_demand:
+    name: Analog input 3 supply air demand
+  analog_input_3_exhaust_demand:
+    name: Analog input 3 exhaust air demand
+  analog_input_4_voltage:
+    name: Analog input 4 voltage
+  analog_input_4_supply_demand:
+    name: Analog input 4 supply air demand
+  analog_input_4_exhaust_demand:
+    name: Analog input 4 exhaust air demand
+
+  # Radio, a Combiflow and a cooling unit.
+  rf_module_present:
+    name: Radio module installed
+  rf_learning_mode:
+    name: Radio learning mode
+  rf_telegram:
+    name: Radio telegram
+  combiflow_exhaust_level:
+    name: Combiflow exhaust fan
+  combiflow_filter_full:
+    name: Combiflow filter full
+  cooling_status:
+    name: Cooling status
+  cooling_evaporator_temperature:
+    name: Cooling evaporator temperature
+  cooling_condenser_temperature:
+    name: Cooling condenser temperature
+  cooling_outlet_temperature:
+    name: Cooling outlet temperature
+  cooling_fan_speed_up:
+    name: More air for the cooling unit
+  cooling_faults:
+    name: Cooling faults
+  cooling_version:
+    name: Cooling version

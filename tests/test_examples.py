@@ -1,52 +1,143 @@
-"""Validate the shipped installation examples against the local component."""
+"""Check the four levels in examples/, loaded the way the README shows it."""
 
-import base64
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from importlib import import_module
 from pathlib import Path
 
 import yaml
+from esphome.const import __version__ as ESPHOME_VERSION
+from test_config import ALL_ENTITIES
 
 ROOT = Path(__file__).resolve().parents[1]
+URL = "https://github.com/Juxi98/comfoair-unleashed"
+LEVELS = ("easy", "advanced", "installer", "developer")
+KINDS = {key: kind for kind, keys in ALL_ENTITIES.items() for key in keys}
+CONTROLS = {key for key, kind in KINDS.items() if "sensor" not in kind}
+# All other controls are disabled in Home Assistant until somebody enables them.
+ENABLED = {
+    "read_all_data",
+    "boost_ventilation",
+    "filter_reset",
+    "error_reset",
+    "frame_log",
+    "frame_catalogue",
+}
+DEVICE = "esphome:\n  name: test\nesp32:\n  board: esp32dev\nlogger:\n"
 
 
-class ExampleTests(unittest.TestCase):
-    """Use disposable credentials; never load installation secrets or contact devices."""
+class Loader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors
+    """Read a level alone, without the files it includes."""
 
-    def test_examples(self):
-        """All examples validate, including the documented optional proxy pins."""
-        for example in sorted(ROOT.glob("comfoair*.yaml")):
-            for proxy in (False, True) if "# - id: uart_proxy" in example.read_text() else (False,):
-                with self.subTest(example=example.name, proxy=proxy):
-                    source = example.read_text()
-                    # Keep the public example; override only source and credentials.
-                    source = re.sub(
-                        r"      type: git\n      url: [^\n]+\n      ref: [^\n]+",
-                        f"      type: local\n      path: {ROOT / 'components'}", source,
+
+Loader.add_constructor("!include", lambda _, node: node.value)
+
+
+def yaml_with(page, text):
+    """The only YAML on this page that contains the text."""
+    blocks = re.findall(r"```yaml\n(.*?)```", (ROOT / page).read_text(), re.DOTALL)
+    (block,) = [block for block in blocks if text in block]
+    return block
+
+
+def section(title):
+    """A section of doc/entities.md."""
+    return (ROOT / "doc/entities.md").read_text().split(f"\n## {title}\n")[1].split("\n## ")[0]
+
+
+class LevelTests(unittest.TestCase):
+    """What each level contains, and that it can be loaded."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.files = {
+            level: yaml.load((ROOT / f"examples/{level}.yaml").read_text(), Loader)
+            for level in LEVELS
+        }
+        cls.options = {
+            level: file["comfoair"].keys() - {"name", "uart_id"}
+            for level, file in cls.files.items()
+        }
+
+    def test_contents(self):
+        """Each level includes the one before. Every option is in one level or left out."""
+        for before, level in zip(LEVELS, LEVELS[1:]):
+            self.assertEqual(self.files[level]["packages"], {before: f"{before}.yaml"})
+        self.assertEqual(self.options["easy"] & CONTROLS, {"read_all_data"})
+        names = [key for level in LEVELS for key in self.options[level]]
+        self.assertEqual(len(names), len(set(names)), "an option is in two levels")
+        others = re.findall(
+            r"^\| `(\w+)", section("Options without a value of their own"), re.MULTILINE
+        )
+        reasons = re.findall(
+            r"^- (.*?):\s", section("What no level contains"), re.MULTILINE | re.DOTALL
+        )
+        left_out = re.findall(r"`(\w+)`", " ".join(reasons))
+        self.assertEqual(sorted([*names, *left_out]), sorted([*KINDS, *others]))
+        schema = {str(key) for key in import_module("components.comfoair").CONFIG_SCHEMA.schema}
+        self.assertLessEqual(set(others), schema)
+
+    def test_load(self):
+        """The YAML of the pages loads each level from a copy of this repository."""
+        lines = yaml_with("README.md", URL)
+        self.assertEqual(list(yaml.safe_load(lines)), ["substitutions", "packages"])
+        cases = {level: lines.replace("/easy.yaml", f"/{level}.yaml") for level in LEVELS}
+        cases["changed"] = lines + yaml_with("README.md", "!remove")
+        cases["own"] = yaml_with("doc/questions.md", URL)
+        ref = re.search(r"ref: (\S+)", lines)[1]
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory) / "repository"
+            for folder in ("components", "examples"):
+                shutil.copytree(ROOT / folder, repository / folder)
+            user = ("-c", "user.name=test", "-c", "user.email=test@example.com")
+            for command in (
+                ("init", "-q", "-b", ref),
+                ("add", "."),
+                (*user, "-c", "commit.gpgsign=false", "commit", "-qm", "test"),
+            ):
+                subprocess.run(["git", "-C", repository, *command], check=True)
+            environment = {
+                **os.environ,
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": f"url.{repository.as_uri()}.insteadOf",
+                "GIT_CONFIG_VALUE_0": URL,
+            }
+            path = Path(directory) / "devices/test.yaml"
+            path.parent.mkdir()
+            for case, source in cases.items():
+                with self.subTest(case=case):
+                    path.write_text(DEVICE + source)
+                    result = subprocess.run(
+                        [sys.executable, "-m", "esphome", "config", str(path)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        env=environment,
                     )
-                    if proxy:
-                        source = re.sub(
-                            r"(?m)^  # (- id: uart_proxy|  (?:baud_rate|tx_pin|rx_pin):.*)$",
-                                        r"  \1", source)
-                        source = source.replace(
-                            "  # proxy_uart: uart_proxy", "  proxy_uart: uart_proxy"
-                        )
-                    names = set(re.findall(r"!secret (\w+)", source))
-                    secrets = {name: "test-" + os.urandom(12).hex() for name in names}
-                    secrets["comfoair_api_encryption_key"] = (
-                        base64.b64encode(os.urandom(32)).decode()
-                    )
-                    secrets["mqtt_host"] = "192.0.2.1"
-                    with tempfile.TemporaryDirectory() as directory:
-                        path = Path(directory) / example.name
-                        path.write_text(source)
-                        (Path(directory) / "secrets.yaml").write_text(yaml.safe_dump(secrets))
-                        result = subprocess.run(
-                            [sys.executable, "-m", "esphome", "config", str(path)],
-                            capture_output=True, text=True, check=False,
-                        )
-                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    output = result.stdout + result.stderr
+                    if case != "own" and ESPHOME_VERSION.startswith("2026.8."):
+                        self.assertIn("too old to use this package", output)
+                        continue
+                    self.assertEqual(result.returncode, 0, output)
+                    self.check_loaded(case, yaml.safe_load(result.stdout)["comfoair"])
+
+    def check_loaded(self, case, config):
+        """Each level brings everything of those before, and only a few controls are enabled."""
+        loaded = config.keys() & KINDS
+        if case in LEVELS:
+            levels = LEVELS[: LEVELS.index(case) + 1]
+            self.assertEqual(loaded, set().union(*(self.options[level] for level in levels)))
+        elif case == "changed":
+            self.assertEqual(loaded, (self.options["easy"] | {"filter_hours"}) - {"read_all_data"})
+            self.assertEqual(config["outside_air_temperature"]["name"], "Garden")
+        enabled = {key for key in loaded & CONTROLS if not config[key]["disabled_by_default"]}
+        self.assertLessEqual(enabled, ENABLED)
+
+
+if __name__ == "__main__":
+    unittest.main()

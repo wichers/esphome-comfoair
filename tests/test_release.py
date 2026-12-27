@@ -1,46 +1,17 @@
 """Exercise the release metadata gate without publishing or accessing GitHub."""
 
-import runpy
 import subprocess
 import sys
 import unittest
+from importlib import util
 from pathlib import Path
-from unittest.mock import patch
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseTests(unittest.TestCase):
     """Check valid metadata and reject inconsistent or unsafe tag inputs."""
-
-    def test_version_change_gate(self):
-        """Skip unchanged versions, validate changed ones, and fail on bad refs."""
-        script = runpy.run_path(str(ROOT / ".github/scripts/check_release.py"))
-        main = script["main"]
-        version = (ROOT / "VERSION").read_text().strip()
-        for previous in (version, "0.0.0"):
-            with (
-                self.subTest(previous=previous),
-                patch.object(sys, "argv", ["check_release.py", "--previous-ref", "before"]),
-                patch(
-                    "subprocess.run",
-                    return_value=subprocess.CompletedProcess([], 0, stdout=f"{previous}\n"),
-                ),
-                patch("builtins.print") as output,
-            ):
-                main()
-                if previous == version:
-                    output.assert_not_called()
-                else:
-                    output.assert_called_once_with(f"v{version}")
-        with (
-            patch.object(sys, "argv", ["check_release.py", "--previous-ref", "bad"]),
-            patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "git")),
-            patch("sys.stderr"),
-            self.assertRaises(SystemExit) as raised,
-        ):
-            main()
-        self.assertEqual(raised.exception.code, 2)
 
     def test_release_gate(self):
         """Only the repository's declared version may be released."""
@@ -56,3 +27,14 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(
                     result.returncode == 0, requested == version, result.stdout + result.stderr
                 )
+
+    def test_loaded_refs(self):
+        """The gate names every YAML on the pages that loads another version."""
+        spec = util.spec_from_file_location("check", ROOT / ".github/scripts/check_release.py")
+        check = util.module_from_spec(spec)
+        spec.loader.exec_module(check)
+        version = (ROOT / "VERSION").read_text().strip()
+        places = r"README\.md:\d+, doc/questions\.md:\d+$"
+        with mock.patch.object(check, "REF", "other"):
+            with self.assertRaisesRegex(ValueError, f"^Write ref: other in {places}"):
+                check.check_release(version)

@@ -10,61 +10,37 @@ esphome compile tests/protocol.yaml
 tests/.esphome/build/comfoair-protocol/.pioenvs/comfoair-protocol/program
 ```
 
-The Python tests invoke the real ESPHome CLI in temporary directories. They
-cover issue #97 (no implicit size select), explicit name/ID-only selects,
-code generation for all optional component entities, fan-number limits,
-the units of the fan and bypass sensors without a device class, and rejection
-of each invalid UART setting or missing pin.
+The test harness, most of the older tests and the CI come from
+[the original](https://github.com/wichers/esphome-comfoair).
+
+The Python tests invoke the real ESPHome CLI in temporary directories.
 
 `protocol.yaml` builds a native host executable using the actual component and
 ESPHome classes, not a reimplementation of the parser. A fake UART captures TX
 and supplies RX. Checks stay enabled with `NDEBUG`. It exits successfully only
 after the checks run; it does not need or contact a ventilation unit.
 
-Protocol coverage:
+| File | What it covers |
+| --- | --- |
+| `protocol_test.h` | frames on the wire, decoders, a wall panel through the proxy, control commands and their queue, settings and their limits |
+| `key_test.h` | key presses and what is read from the display. Lets time pass by making everything the component remembers older |
+| `panel_test.h` | key buttons, INIT, RS232 modes, symbols of the display, values heard from a panel or a radio part |
+| `recorder_test.h` | frame parser, also with damaged and random data, message texts, log modes, catalogue, tap, full readout |
+| `accessories_test.h` | analog inputs and the other accessories |
+| `values_test.h` | each value of the replies on its own, the numbers of the messages |
+| `test_config.py` | validation, generated code, and `doc/entities.md` against the options |
+| `test_examples.py` | the four levels, loaded with the lines of the README from a copy of this repository, and what each of them contains |
+| `test_release.py` | the check of the version before a release |
 
-- Independently specified checksum and wire bytes, including escaped `0x07`.
-- Valid/invalid checksums and raw/escaped checksum `0x07`.
-- Incomplete frames, length mismatch, oversized payloads, and resynchronization.
-- Maximum escaped payload/checksum (69 wire bytes in the 70-byte buffer).
-- Repeated buffer wraps, index bounds, and guard bytes around the RX buffer.
-- Incoming ACKs, ACK transmission for valid messages, and no ACK for invalid
-  or incomplete messages or incoming ACKs.
-- Every byte following an escaped prefix, including escaped STOP/START/ACK
-  sequences, and every shorter-than-required payload length for each decoder.
-
-Decoder fixtures exercise every response dispatch branch: version data, fans
-(including zero-period RPM), valves, bypass control, both temperature formats,
-ventilation levels/numbers, faults, status bits, hours, preheating and delays.
-They check presence masks and unknown binary/text values as well as climate
-fan commands for all five modes and the encoded target temperature. These
-are synthetic fixtures from `registers.h`, not captured device traffic.
-
-Fault fixtures decode A, E, EA and high-A bits (including A9, A15 and A0) with
-and without the optional bytes. A valid frame with a short fault payload goes
-through the receive loop and must not change any state. The tests also check
-the two reset-button payloads and that `error_status` alone polls the faults.
-
-Proxy tests use a second fake UART for the display. They cover forwarding of
-display commands and unit replies, which side sends each ACK, poll slots that
-advance or wait, recovery from a truncated unit frame after the timeout, and
-the control-command queue: order, replacement, the size limit, the timeout,
-the quiet window after a display frame, and priority over a display that polls
-again at once after its ACK. The config tests reject a proxy
-UART with wrong settings or the same UART as the unit.
-
-Read requests retain ownership across intermediate ACKs until their matching
-reply. Control tests cover a climate without optional temperature sensors,
-fan edits before/after a complete baseline with only one number exposed,
-device-confirmed unit size, communication timeout/recovery, and motor-current-only
-polling. Invalid numeric commands are rejected before encoding.
+The captured frames in `recorder_test.h` are real: they come with their checksum from public posts named beside
+them. Six more messages were logged in such posts without it, and a few come from the tested ComfoAir 160. All
+others are made up from `doc/protocol.md`; no unit with accessories was at hand.
 
 The host harness targets ESPHome 2026.10.0's UART C++ API. Configuration and
-firmware CI separately target 2026.8.1 and 2026.10.0, covering ESP32-S3/ESP-IDF,
-ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal configuration.
-All fixtures use local component sources, so CI tests the PR rather than master.
-The build job fails on a deprecated `check_uart_settings` warning and retains
-build logs. Version pins are deliberate: update them when testing new releases.
+firmware CI separately target 2026.8.1, 2026.10.0, 2026.11.0 and 2026.12.2, covering
+ESP32-S3/ESP-IDF, ESP32/ESP-IDF, ESP32/Arduino, ESP8266, and an entity-minimal configuration.
+All fixtures use local component sources, so CI tests the PR rather than a published version.
+Version pins are deliberate: update them when testing new releases.
 
 These are build and software tests, not a physical UART/timing or Home Assistant
 integration test. They do not prove every decoded sensor value or climate control

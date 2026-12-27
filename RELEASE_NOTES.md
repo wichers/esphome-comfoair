@@ -1,41 +1,21 @@
-# v1.1.0
+# ComfoAir Unleashed 1.0.0
 
-Climate fixes, Home Assistant entity metadata improvements, and automatic
-version-gated releases for the ComfoAir ESPHome external component.
+Read and control an older Zehnder ComfoAir ventilation unit from Home Assistant, with an ESP32 on its RS232 port. This is the first published version.
 
-## Changes and migration
+**Tested on a ComfoAir 160 only. Do you have another model? [Please tell us what works](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=unit.yml).** The number 1.0.0 means that the names of the options stay as they are. It does not mean that every model was tested.
 
-- The climate HVAC mode is always **Fan only**; **Quiet** selects Absent.
-  Fans continue at their configured absent percentages. Update automations and
-  dashboards that use HVAC mode `off` or fan mode `off` to `fan_only` and `quiet`.
-- Target temperature stays unknown until readback; comfort temperature commands
-  round to the nearest 0.5°C. Unit versions are logged when replies arrive.
-- Entity names use standard ESPHome validation. Entities gain appropriate icons,
-  device classes and diagnostic categories; YAML overrides still take precedence.
-- Operating-hour counters use `total_increasing`; prior statistics remain intact.
-- `filter_warning_weeks` uses `w`. Resolve Home Assistant's Repairs prompt by
-  updating the historic unit (1 `weeks` = 1 `w`).
-- A change to `VERSION` on master now builds and publishes a release after CI.
+Built on [wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair) by [wichers](https://github.com/wichers) and the contributors there.
 
-Read [the changelog](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md)
-and [control behavior](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/doc/controls.md)
-for details and migration guidance.
+- [How to install it](https://github.com/Juxi98/comfoair-unleashed#installation), with [four levels](https://github.com/Juxi98/comfoair-unleashed#3-choose-a-level) from easy to developer. There is no ready-made firmware: ESPHome builds it with your own board, pins and secrets.
+- [What is new compared with the original](https://github.com/Juxi98/comfoair-unleashed#what-is-new-compared-with-the-original)
+- [All values and settings](https://github.com/Juxi98/comfoair-unleashed/blob/main/doc/entities.md)
 
-## Validation and limits
+## Tested
 
-The release workflow requires the baseline ESPHome 2026.8.1/2026.10.0 checks,
-including firmware compilation for ESP32-S3/ESP-IDF, ESP32/ESP-IDF,
-ESP32/Arduino and ESP8266, plus the native protocol harness. These are software
-checks, not physical-device verification.
+On a Zehnder ComfoAir 160 (firmware v1.40) with a ComfoSense 67 and an ESP32 on the RS232 port, in December 2026. Used there: level, fan speeds, single fans, boost and its duration, Off, comfort temperature, filter interval, frost protection level, self-test, INIT and panel lock. The last changes before 1.0.0 (leaving Off, fan speeds after a change of the unit size) were only checked in software tests.
 
-No new hardware validation is claimed for 1.1.0. Historical 1.0.0 smoke tests on
-ComfoAir 350 with ESP32-S3/ESP-IDF and ESPHome 2026.10.1 confirmed polling,
-communication, Absent-mode control and missing enthalpy-sensor handling. The
-unit firmware was unknown; captures lasted approximately 81 and 73 seconds.
-See [recorded evidence](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/doc/hardware.md).
+Not tested on hardware: the four levels as a whole, every other model, all accessories, the keys of a CC-Ease except fan and mode, some values of the display such as `time_delay_active`, `filter_weeks_remaining`, `key_status`, `proxy_uart`, `tap_uart`, writing the installer options (except the unit size, the frost protection level and the bypass) and the priority (P58), and the resets of the filter hours, of the faults and of all settings. Read [controls](https://github.com/Juxi98/comfoair-unleashed/blob/main/doc/controls.md) before you use boost ventilation or a single fan, above all in a house with a stove or open fireplace.
 
-**Hardware-unverified for 1.1.0:** changes in this release, wall-controller proxy,
-serial-disconnect recovery, installer/reset controls and long-term operation.
+Known: the tested unit ignores a change of the left or right type (`type_select`) and the RS232 mode "PC only".
 
-Install at `ref: v1.1.0`, then rebuild and upload using your own board, UART pins
-and secrets. No universal firmware binary is provided.
+If you change two of the delays (P20 to P27) shortly after one another, the first change can get lost. Wait two minutes between them.

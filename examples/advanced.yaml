@@ -1,0 +1,83 @@
+# ComfoAir Unleashed, level 2: advanced. It contains easy.yaml.
+#
+# For people who want to do in Home Assistant what they can do at the wall panel without the code
+# of the installer: boost, single fans, delays, filter interval, commissioning and self-test.
+# Only at the panel: weekly program, clock, switching a cooker hood.
+#
+# Everything marked "hidden" is disabled in Home Assistant until you enable it at the device.
+
+esphome:
+  min_version: 2026.9.0
+
+packages:
+  easy: !include easy.yaml
+
+comfoair:
+  boost_ventilation: # like the party timer: both fans at High for a set time
+    name: Boost ventilation
+  running_level: # also during a boost, 0 to 3
+    name: Running level
+  sensor_demand_active: # the "A" behind the level
+    name: Sensor is in control
+  filter_weeks_remaining:
+    name: Weeks until the filter warning
+  filter_reset: # after you have changed the filters
+    name: Reset the filter hours
+  error_reset:
+    name: Reset the faults
+  external_filter_full:
+    name: External filter full
+  frost_protection_active:
+    name: Frost protection is running
+    device_class: "" # On and Off instead of Cold and Normal
+  auto_mode_active: # always off with a ComfoSense, that panel keeps AUTO to itself
+    name: AUTO at the panel
+
+  # Hidden. WARNING: leave it disabled in a home with a stove or open fireplace that takes its air
+  # from the room. Running only the exhaust fan can draw smoke into the room.
+  # To be sure, write "balance_select: !remove" below "comfoair:" in your own YAML.
+  balance_select:
+    name: Fans
+    disabled_by_default: true
+
+  # Hidden: the delays and times, P20 to P27. Wait two minutes between two changes.
+  boost_ventilation_time: # P27
+    name: Boost ventilation time
+  filter_warning_interval: # P24
+    name: Filter warning interval
+  bathroom_switch_on_delay: # P21
+    name: Bathroom switch on delay
+  bathroom_switch_off_delay: # P22
+    name: Bathroom switch off delay
+  l1_switch_off_delay: # P23
+    name: Step switch L1 off delay
+  extractor_hood_switch_off_delay: # P20
+    name: Kitchen hood off delay
+  rf_high_time_short: # P25
+    name: Remote control short time
+  rf_high_time_long: # P26
+    name: Remote control long time
+
+  # Is one of these times running now? P94: does an analog input decide?
+  p11_active:
+    name: Bathroom switch on delay is running
+  p12_active:
+    name: Bathroom switch off delay is running
+  p13_active:
+    name: Step switch L1 off delay is running
+  p10_active:
+    name: Kitchen hood off delay is running
+  p15_active:
+    name: Remote control short time is running
+  p16_active:
+    name: Remote control long time is running
+  p94_active:
+    name: Analog input is in control
+
+  # Hidden. WARNING: not in frost. The flaps of the bypass and of the frost protection stay closed
+  # for up to 30 minutes.
+  init_mode:
+    name: Commissioning (INIT)
+  # Hidden. Both fans run at full speed and the flaps move. It ends by itself.
+  self_test:
+    name: Self-test

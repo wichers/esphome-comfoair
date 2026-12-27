@@ -1,9 +1,7 @@
 name: Release
 
 on:
-  push:
-    branches: [master]
-    paths: [VERSION]
+  workflow_dispatch: # only by hand, a push publishes nothing
 
 permissions:
   contents: read
@@ -19,28 +17,21 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.15"
-      - name: Validate changed version and release metadata
+      - name: Validate version and release metadata
         id: version
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          tag="$(python .github/scripts/check_release.py \
-            --previous-ref "$BEFORE")"
+          tag="$(python .github/scripts/check_release.py)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: prepare
-    if: needs.prepare.outputs.tag != ''
     uses: ./.github/workflows/esphome.yml
 
   publish:
     needs: [prepare, checks]
-    if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,9 +44,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          latest_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)"
+          latest_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
-            echo "Master changed during validation; rerun Release on the latest master." >&2
+            echo "The branch changed during validation; rerun Release on its latest commit." >&2
             exit 1
           fi
           tag="$RELEASE_TAG"
@@ -66,4 +57,4 @@ jobs:
             result=$?
             if [[ "$result" != 2 ]]; then exit "$result"; fi
           fi
-          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file RELEASE_NOTES.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ComfoAir Unleashed ${tag#v}" --notes-file RELEASE_NOTES.md

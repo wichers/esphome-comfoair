@@ -1,0 +1,229 @@
+# ComfoAir Unleashed, level 3: installer. It contains advanced.yaml.
+#
+# For installers, and for owners who know the right values. It adds what the installer menu of the
+# wall panel offers behind its code (P3 to P8), and the values you need for adjusting and repairs.
+#
+# The installer adjusted the unit to the home, above all the fan speeds. Write down the old value
+# before you change one. All settings are disabled in Home Assistant until you enable them at the
+# device. Change only what belongs to a part your unit has.
+
+esphome:
+  min_version: 2026.9.0
+
+packages:
+  advanced: !include advanced.yaml
+
+comfoair:
+  # Fan speeds. Each level must be faster than the one below it, otherwise the number jumps back.
+  # So start with High to raise the speeds, and with Absent to lower them.
+  # WARNING: never set only the supply fan to 0 % in a home with a stove or open fireplace. The
+  # exhaust fan alone can draw smoke into the room.
+  supply_air_level_absent: # P34
+    name: Supply fan at Absent
+  supply_air_level_low: # P35
+    name: Supply fan at Low
+  supply_air_level_medium: # P36
+    name: Supply fan at Medium
+  supply_air_level_high: # P37
+    name: Supply fan at High
+  return_air_level_absent: # P30
+    name: Exhaust fan at Absent
+  return_air_level_low: # P31
+    name: Exhaust fan at Low
+  return_air_level_medium: # P32
+    name: Exhaust fan at Medium
+  return_air_level_high: # P33
+    name: Exhaust fan at High
+  intake_fan_speed_rpm:
+    name: Supply fan rpm
+  exhaust_fan_speed_rpm:
+    name: Exhaust fan rpm
+
+  # The last three faults.
+  last_error: # P71
+    name: Last fault
+  second_last_error: # P72
+    name: Second last fault
+  third_last_error: # P73
+    name: Third last fault
+
+  # Which parts the unit has.
+  # WARNING: a wrong value here switches a part off or makes the unit look for one that is missing.
+  bypass_installed: # P54
+    name: Bypass installed (setting)
+  preheating_installed: # P51
+    name: Preheater installed (setting)
+  postheating_installed: # P55
+    name: Post-heater installed (setting)
+  postheating_pwm_mode: # P55
+    name: Post-heater with PWM
+  postheating_speed_up:
+    name: More air while post-heating
+  kitchen_hood_installed: # P53
+    name: Kitchen hood installed (setting)
+  # WARNING: it does not protect you from smoke.
+  fireplace_installed: # P50
+    name: Fireplace control installed (setting)
+  ewt_select: # P60. Keep the kind of Unregulated your unit shows
+    name: Ground heat exchanger setting
+  # WARNING: "Present without sensor" switches off the protection against too much humidity.
+  enthalpy_select: # P59
+    name: Enthalpy exchanger setting
+
+  # WARNING: Economy protects the unit latest.
+  frost_protection_select: # P52
+    name: Frost protection level
+  # WARNING: overwrites all eight fan speeds with factory values.
+  size_select: # P56
+    name: Unit size setting
+  type:
+    name: Unit type
+  # WARNING: a wrong side can cause faults of the preheater. The tested unit keeps its type anyway.
+  type_select: # P57
+    name: Unit type setting
+
+  # Ground heat exchanger, kitchen hood and post-heater.
+  # WARNING: do not change any of these five on a ComfoAir 160. The ESP writes them together, and
+  # that unit may expect them in another order.
+  ewt_low_temperature: # P62, outside temperature
+    name: Ground heat exchanger below
+  ewt_high_temperature: # P63, outside temperature
+    name: Ground heat exchanger above
+  ewt_speed_up: # P61
+    name: More air with the ground heat exchanger
+  kitchen_hood_speed_up: # P29. Not behind the code, but written together with the others
+    name: More air with the kitchen hood
+  postheating_target_temperature: # P64
+    name: Post-heater target temperature
+
+  # What the sensors and valves of these parts report.
+  ewt_temperature: # P49
+    name: Air behind the ground heat exchanger
+  reheating_temperature: # P40
+    name: Air behind the post-heater
+  kitchen_hood_temperature:
+    name: Kitchen hood temperature
+  enthalpy_temperature:
+    name: Enthalpy exchanger temperature
+  enthalpy_humidity:
+    name: Enthalpy exchanger humidity
+  preheating_valve:
+    name: Preheater valve
+  summer_mode: # while it is off, the bypass can stay closed
+    name: Summer mode
+
+  # Which switches wired to the unit are on.
+  l1_switch_input:
+    name: Step switch L1 input
+  l2_switch_input:
+    name: Step switch L2 input
+  bathroom_switch_input:
+    name: Bathroom switch input
+  bathroom_switch_2_input:
+    name: Bathroom switch 2 input
+  kitchen_hood_switch_input:
+    name: Kitchen hood switch input
+  external_filter_input:
+    name: External filter input
+  heat_recovery_input:
+    name: Heat recovery input
+
+  # Operating hours.
+  level0_hours:
+    name: Hours at Absent
+  level1_hours:
+    name: Hours at Low
+  level2_hours:
+    name: Hours at Medium
+  level3_hours:
+    name: Hours at High
+  bypass_open_hours:
+    name: Hours with open bypass
+  preheating_hours:
+    name: Hours of the preheater
+  frost_protection_hours: # on the tested unit the hours with outside air below about 0 °C
+    name: Hours of frost protection
+  filter_hours:
+    name: Hours of the filter
+
+  # Inputs for sensors of 0 to 10 V, and for a radio sensor. A ComfoAir 160 has the inputs 1 and 2,
+  # only larger units have 3 and 4.
+  priority_select: # P58. With Weekly program the unit ignores the inputs
+    name: Priority of the inputs
+  analog_input_1: # P816
+    name: Analog input 1 value
+  analog_input_1_enabled: # P810
+    name: Analog input 1 in use
+  analog_input_1_mode: # P811
+    name: Analog input 1 mode
+  analog_input_1_setpoint: # P812
+    name: Analog input 1 setpoint
+  analog_input_1_minimum: # P813
+    name: Analog input 1 minimum
+  analog_input_1_maximum: # P814
+    name: Analog input 1 maximum
+  analog_input_1_direction: # P815
+    name: Analog input 1 direction
+  analog_input_2: # P826
+    name: Analog input 2 value
+  analog_input_2_enabled: # P820
+    name: Analog input 2 in use
+  analog_input_2_mode: # P821
+    name: Analog input 2 mode
+  analog_input_2_setpoint: # P822
+    name: Analog input 2 setpoint
+  analog_input_2_minimum: # P823
+    name: Analog input 2 minimum
+  analog_input_2_maximum: # P824
+    name: Analog input 2 maximum
+  analog_input_2_direction: # P825
+    name: Analog input 2 direction
+  analog_input_3:
+    name: Analog input 3 value
+  analog_input_3_enabled:
+    name: Analog input 3 in use
+  analog_input_3_mode:
+    name: Analog input 3 mode
+  analog_input_3_setpoint:
+    name: Analog input 3 setpoint
+  analog_input_3_minimum:
+    name: Analog input 3 minimum
+  analog_input_3_maximum:
+    name: Analog input 3 maximum
+  analog_input_3_direction:
+    name: Analog input 3 direction
+  analog_input_4:
+    name: Analog input 4 value
+  analog_input_4_enabled:
+    name: Analog input 4 in use
+  analog_input_4_mode:
+    name: Analog input 4 mode
+  analog_input_4_setpoint:
+    name: Analog input 4 setpoint
+  analog_input_4_minimum:
+    name: Analog input 4 minimum
+  analog_input_4_maximum:
+    name: Analog input 4 maximum
+  analog_input_4_direction:
+    name: Analog input 4 direction
+  rf_input_enabled: # P850
+    name: Radio input in use
+  rf_input_mode: # P851
+    name: Radio input mode
+  rf_input_setpoint: # P852
+    name: Radio input setpoint
+  rf_input_minimum: # P853
+    name: Radio input minimum
+  rf_input_maximum: # P854
+    name: Radio input maximum
+  rf_input_direction: # P855
+    name: Radio input direction
+
+  # DANGER: puts everything in the unit back to factory values (P75). There is no way back.
+  # The button only works within a minute after the password was entered in the text field.
+  # Better take a password of your own: write this option below "comfoair:" in your own YAML.
+  settings_reset:
+    name: Reset all settings
+  settings_reset_password:
+    name: Password for the reset
+    password: reset all settings

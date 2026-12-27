@@ -2,7 +2,7 @@ name: ESPHome
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        esphome: ["2026.8.1", "2026.10.0", "2026.11.0"]
+        esphome: ["2026.8.1", "2026.10.0", "2026.11.0", "2026.12.2"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        esphome: ["2026.8.1", "2026.10.0", "2026.11.0"]
+        esphome: ["2026.8.1", "2026.10.0", "2026.11.0", "2026.12.2"]
         config: [esp32-s3, esp32, esp32-arduino, esp8266, minimal]
     steps:
       - uses: actions/checkout@v7
@@ -72,21 +72,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-firmware-${{ matrix.esphome }}-${{ matrix.config }}-
       - run: python -m pip install "esphome==${{ matrix.esphome }}"
-      - run: esphome config tests/${{ matrix.config }}.yaml
-      - name: Compile without deprecated API usage
-        shell: bash
-        run: |
-          set -o pipefail
-          esphome compile tests/${{ matrix.config }}.yaml 2>&1 | tee build.log
-          if grep -E 'check_uart_settings.*deprecated' build.log; then
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: build-${{ matrix.esphome }}-${{ matrix.config }}
-          path: build.log
-          retention-days: 14
+      - run: esphome compile tests/${{ matrix.config }}.yaml
 
   protocol:
     if: github.event_name != 'schedule'

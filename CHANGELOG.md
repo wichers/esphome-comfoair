@@ -1,124 +1,78 @@
 # Changelog
 
-Published versions use immutable Git tags and GitHub Releases. This file records
-component changes; ESPHome itself has a separate version.
+ComfoAir Unleashed is based on [wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair) and counts its versions
+on its own, starting at 1.0.0. The changes of the original are in
+[its own changelog](#versions-of-the-original). ESPHome itself has a separate version.
 
-## [Unreleased]
+## [Unleashed 1.0.0]
 
-### Added
-
-- Optional `climate_temperature_source` to display supply-air temperature (T2)
-  on the climate entity. Return-air temperature (T3) remains the default (#108).
-
-## [1.1.0]
+December 2026. The first version, compared here with version 1.1.0 of the original and its
+[pull request 112](https://github.com/wichers/esphome-comfoair/pull/112). What was tested on a unit is in the
+[list of all values and settings](doc/entities.md).
 
 ### Added
 
-- Automatic releases on master when VERSION changes, gated on metadata validation
-  and the existing CI/firmware builds. Release PRs record hardware evidence and limits.
-
-### Fixed
-
-- The climate entity no longer reports mode Off, which it did not advertise as
-  supported. The mode is always Fan only, including before the first readback.
-- Absent is now the Quiet fan mode instead of Off: the fans keep running at the
-  absent percentages. Commands that still send fan mode Off select Absent.
-- `filter_warning_weeks` uses Home Assistant's week unit `w` instead of `weeks`.
-- The climate target temperature is unknown until the unit reports it. It was
-  uninitialised memory (usually 0°C) in the first publication after boot.
-- A comfort temperature is rounded to the nearest 0.5°C step before sending
-  instead of being truncated (21.49 now sends 21.5, not 21.0).
-- Unit versions are logged when they arrive. At boot the configuration dump ran
-  before the replies and printed zeros.
+- Four levels that you load with a few lines, [easy, advanced, installer and developer](README.md#3-choose-a-level).
+  Each contains the one before. They need ESPHome 2026.9.0 or newer; a YAML with all lines of your own works as well.
+- [Climate entity](doc/controls.md): Absent as a fan mode with a name of your own (`climate_absent_fan_mode`), Off
+  (`climate_off_mode`), without Auto (`climate_auto_fan_mode: false`), and the choice of the fans as presets
+  (`climate_fan_presets`).
+- What the keys of a CC-Ease do, without a CC-Ease: `boost_ventilation`, `balance_select` for a single fan,
+  `init_mode`, [buttons for the keys](doc/controls.md#keys-init-and-panel-lock), and `rs232_mode_select`, which can lock
+  the wall panel. What its display shows is there, too, for example `running_level` and `time_delay_active`.
+- [The settings of a ComfoSense](doc/comfosense.md): time delays, comfort temperature, frost protection level,
+  installed parts, unit type, priority, the last three faults, self-test, and the reset of all settings with a password.
+- The [accessories](doc/accessories.md): analog inputs, radio input, ground heat exchanger, post-heating, kitchen hood,
+  enthalpy exchanger and cooling unit. **Not tested on a unit that has them.**
+- `heat_recovery_efficiency`, `supply_air_efficiency` and `filter_weeks_remaining`, the state of the switch inputs, the
+  versions of the parts, `error_active`, and one `..._sensor_present` for each temperature sensor.
+- What a wall panel or a radio remote control sends and the unit tells a Combiflow, for example
+  `panel_room_temperature`.
+- A [recorder](doc/recording.md) for the serial line: `frame_log`, `frame_catalogue`, `read_all_data`, `changed_frame`,
+  `panel_display` and `tap_uart`.
+- `component_version`, which comes from version 1.2.1 of the original, and `options:` for
+  [names of your own](doc/controls.md#names-of-your-own-for-selects) in the selects.
+- Methods for lambdas, among them `set_fan_level()`, `set_time_delay()`, `press_key()` and `set_rs232_mode()`.
+- Pages about the [protocol](doc/protocol.md) with sources, about [open points](doc/open-points.md), and
+  [questions and answers](doc/questions.md).
 
 ### Changed
 
-- The climate `name` uses ESPHome's standard entity-name validation and is no
-  longer required. `name: None` now uses the device's friendly name instead of
-  creating an entity called "None"; names containing `/` get ESPHome's warning.
-  Existing names register the same entity, so Home Assistant entity IDs stay.
-- Removed the unused `set_name()` overrides and `name` member.
-- The unit-size select implements ESPHome's preferred index-based `control()`
-  instead of the string overload, avoiding a string lookup per change.
-- Entities have default icons, and HA device classes where one fits: `duration`
-  for the hour and minute values and `response_age`; `opening` for
-  `bypass_valve_open`; `problem` for `filter_status_full`; `running` for
-  `supply_fan_active`; `cold` for `frost_protection_active`; `heat` for
-  `preheating_state` and `preheating_active`. Icons, device classes and
-  categories set in YAML still take precedence.
-- Operating-hour counters use state class `total_increasing` instead of
-  `measurement`, because they only count up.
-- `frost_protection_minutes` and `filter_warning_weeks` are diagnostic entities.
+- **Beside a wall panel** the ESP sends only in the pause after a reply to the panel, one message per pause. It checks
+  a level and the fan percentages with the next replies and sends them again up to three times. On a ComfoAir 160 with a
+  ComfoSense a change took up to 13 seconds before and sometimes got lost; now it takes about 2.
+- As soon as the unit reports a new power of the fans, the ESP also asks for their speed every 2 seconds for a
+  minute. The other values come as before.
+- The temperatures T1 to T4 send the mean of a minute once a minute (`throttle_average: 60s`). `filters:` replaces it.
+- The climate entity shows the supply air (T2). `climate_temperature_source: return_air` brings the return air back.
+- Fan percentages accept the range of the installer menu: absent 0 or 15 to 97, low 16 to 98, medium 17 to 99, high
+  18 to 100. Each level must be above the one below. A refused change goes back to the value of the unit.
+- T1 to T4 are only set by the reply 0xD2, no longer by 0x10, which does not tell which sensors are there.
+- Damaged replies are in the log at debug level, no longer as warnings. The other lines of the log are different, too.
 
-### User actions
+### Removed
 
-- Automations and dashboards that check or set climate fan mode `off` or HVAC
-  mode `off` for Absent must use fan mode `quiet` and HVAC mode `fan_only`.
-- After the `filter_warning_weeks` unit change, Home Assistant pauses that
-  sensor's long-term statistics and raises a Repairs issue. Choose to update the
-  unit of the historic values to keep the history (1 `weeks` = 1 `w`).
-- Binary sensors with a new device class show HA's matching state names, for
-  example Open/Closed for `bypass_valve_open` and Problem/OK for
-  `filter_status_full`. Automations compare the unchanged `on`/`off` states.
-- The operating-hour counters' long-term statistics are kept as running totals
-  from the update on; earlier statistics keep their min/max/mean values.
-- `frost_protection_minutes` and `filter_warning_weeks` move to the device's
-  Diagnostic section in Home Assistant.
-
-## [1.0.0]
-
-First tagged release, prepared from the existing component and its review fixes.
-It is not published until the release workflow succeeds on merged `master`.
+- The example files of the original. The four levels replace them. The Wi-Fi, the hotspot and the keys come from the
+  ESPHome Device Builder; for a web page add `web_server:`.
+- The C++ classes `ComfoAirNumber`, `ComfoAirSyncButton`, `ComfoAirFilterResetButton` and
+  `ComfoAirErrorResetButton`. This only concerns a lambda that names one of them.
 
 ### Fixed
 
-- Escaped payloads containing marker bytes and command-specific short responses.
-- Proxy ownership across an intermediate ACK and its matching read response.
-- Climate current temperature without an optional temperature sensor.
-- Preservation of device fan calibration when only one tuning number is exposed.
-- Installer writes before device settings arrive or after communication is lost.
-- Displayed controls now use device-confirmed values with prompt readback.
-- Polling when only motor-current sensors are configured.
-- Fan/bypass units and device classes, including the previously merged PR #100.
-- Motor-current values are identified as raw ADC counts, not amperes.
-- An absent enthalpy temperature sensor reports unavailable instead of -20°C.
-  Presence value 2 (exchanger without sensor) is also handled.
+- `frost_protection_level` was off by one: the unit counts 1 to 4 for P52 0 to 3. Nominal protection showed
+  "Economy", and economy "Unknown". Adapt automations that compare this text.
+- Two changes of the fan percentages shortly after one another keep both.
+- The versions of the unit were asked for only once after the start. If that reply got lost, they stayed unknown.
+- The status was asked for only once, too: what is installed, the unit size and `p10_active` to `p97_active` followed the
+  unit only while a wall panel asked for them. Now it is part of every round.
+- A temperature the unit no longer reports becomes unknown. It kept its last value before.
+- A bypass position of 0xFF means unknown. `bypass_valve` showed 255 % and `bypass_valve_open` ON.
+- `filter_status` shows "H2O" for the value 2, not "Unknown".
+- `intake_fan_speed_rpm` and `exhaust_fan_speed_rpm` ignored `accuracy_decimals`.
+- After 49.7 days without an answer `connected` turned on again for a while and `response_age` began at 0 again.
+- With `proxy_uart`, the messages 0x33, 0x35 and 0x39 of the panel kept the line reserved until a timeout.
 
-### Added
+## Versions of the original
 
-- Optional serial `connected` and `response_age` diagnostics, a 90-second default
-  communication timeout, and invalidation of numeric readings on timeout.
-- Regression coverage for escaped markers, every short decoder payload,
-  ACK/reply timing, confirmed controls, partial tuning configurations and timeout
-  recovery. The native CI harness runs with address/undefined-behavior sanitizers.
-- Local-source validation of public examples, a scheduled latest-stable ESPHome
-  check, dependency/build caches, and a manual release workflow gated on CI.
-- Authenticated examples using secrets, pinned component sources, contribution
-  and issue templates, and a documented hardware smoke-test/release procedure.
-
-### User actions
-
-Development tooling: Pylint is pinned to 4.0.9, which fixes the stats-cache pickle
-deserialization advisory reported by Dependabot. Reinstall `requirements-dev.txt`
-when linting locally; this dependency is not included in device firmware.
-
-- Move installation sources to `ref: v1.0.0` after publication; use `refresh: never`
-  for immutable tags. Updating source does not flash a device automatically.
-- Replace placeholders in `secrets.example.yaml` with unique credentials. Web
-  examples now require authentication; native API examples require encryption.
-- Omit obsolete fan-number `initial_value`: settings come from the device.
-  Exposed tuning numbers and the installer-size select are disabled by default
-  in Home Assistant. Enable them deliberately when needed.
-- Fan levels formerly labelled m³ now use %. Home Assistant may require updating
-  or deleting their old long-term statistics. Raw motor-current sensors also
-  lose the A unit; review their statistics and any automations using that unit.
-- Climate Off means Absent, whose fans can still run. Gate binary/text-based
-  automations on serial `connected`; those entities retain their last values
-  during a communication outage.
-
-### Compatibility evidence
-
-Baseline CI targets ESPHome 2026.8.1 and 2026.10.0 on ESP32-S3/ESP-IDF,
-ESP32/ESP-IDF, ESP32/Arduino and ESP8266. The native host harness targets
-2026.10.0. Builds and synthetic fixtures do not establish physical timing or
-model-specific behavior; hardware evidence must be recorded before publication.
+ComfoAir Unleashed started from version 1.1.0 of the original. What changed up to then is in the
+[changelog of wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md).
