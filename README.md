@@ -297,4 +297,4 @@ for the configuration and native protocol tests.
 ## Support my work
 Thank you for thinking about supporting my work.
 
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/wichers)
+<a href="https://www.buymeacoffee.com/wichers"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-orange.png" alt="Buy Me a Coffee" height="48"></a>
