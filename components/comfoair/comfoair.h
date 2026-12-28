@@ -2162,6 +2162,10 @@ protected:
   {
     if (!this->display_pending_)
       return;
+    // ESPHome on_value callbacks run synchronously. A slow callback must
+    // not consume the panel ACK opportunity or overlap an unfinished frame.
+    if (!this->safe_to_publish_observation_())
+      return;
     this->display_pending_ = false;
     if (this->display_raw_ != nullptr)
     {

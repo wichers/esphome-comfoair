@@ -44,7 +44,7 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
   receive(unit, reply);
   expect(unit.output.empty() && display.output == reply, "reply not mirrored without extra writes");
   expect(component.bus_owner_ == (immediate_ack ? idle : proxy), "unexpected transaction ownership after reply");
-  CHECK(raw.has_state() == (code == 0x3C && payload_size == 10));
+  CHECK(!raw.has_state()); // Publication waits for the panel ACK path.
   display.output.clear();
   receive(display, ack);
   expect(unit.output == (immediate_ack ? ack : std::vector<uint8_t>{}) && display.output.empty(),
@@ -62,6 +62,7 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
          "timeout/drain did not leave exactly one forwarded panel ACK");
   expect(unit.input.empty() && display.input.empty() && component.queued_command_count_ == 0,
          "leftover RX data or control writes");
+  CHECK(raw.has_state() == (code == 0x3C && payload_size == 10));
   unit.output.clear();
 
   // A subsequent read-only fan status poll still gets through, with no
@@ -131,6 +132,8 @@ inline void check_passive_ccease()
       if (len == 10)
         continue;
       receive(component, unit, wire_frame(0x3C, std::vector<uint8_t>(len, 0)));
+      if (proxy)
+        receive(component, panel, wire_ack);
       CHECK(!raw.has_state() && !decoded.has_state());
     }
     // A nonzero high command byte is a different command, even when the low
@@ -139,30 +142,47 @@ inline void check_passive_ccease()
     other[2] = 1;
     ++other[other.size() - 3];
     receive(component, unit, other);
+    if (proxy)
+      receive(component, panel, wire_ack);
     CHECK(!raw.has_state() && !decoded.has_state());
     receive(component, unit, wire_frame(0x36, data));
+    CHECK(!raw.has_state() && !decoded.has_state());
+    if (proxy)
+      receive(component, panel, wire_ack);
     CHECK(!raw.has_state() && !decoded.has_state());
     unit.output.clear();
     panel.output.clear();
     receive(component, unit, frame);
     CHECK(proxy ? (unit.output.empty() && panel.output == frame) : (unit.output == wire_ack && panel.output.empty()));
+    if (proxy)
+    {
+      CHECK(!raw.has_state() && !decoded.has_state());
+      receive(component, panel, wire_ack);
+      CHECK(unit.output == wire_ack);
+    }
+    auto observe = [&](const std::vector<uint8_t> &wire)
+    {
+      receive(component, unit, wire);
+      if (proxy)
+        receive(component, panel, wire_ack);
+    };
     CHECK(raw.state == "820EE666075B000000E0" && decoded.state == "Sun 14:47" + symbols);
-    receive(component, unit, frame);
+    observe(frame);
     CHECK(raw_calls == 1 && text_calls == 1);
     data[0] = 0x02; // Colon blink changes raw but not the decoded state.
-    receive(component, unit, wire_frame(0x3C, data));
+    observe(wire_frame(0x3C, data));
     CHECK(raw_calls == 2 && text_calls == 1 && raw.state == "020EE666075B000000E0");
     data[4] = 0x7F;
-    receive(component, unit, wire_frame(0x3C, data));
+    observe(wire_frame(0x3C, data));
     CHECK(raw_calls == 3 && text_calls == 2 && decoded.state == "Sun 14:48" + symbols);
     data = {0, 0, 0, 0, 0, 0x06, 0x54, 0x50, 0, 0};
-    receive(component, unit, wire_frame(0x3C, data));
+    observe(wire_frame(0x3C, data));
     CHECK(decoded.state == "InR");
     data = {0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0};
-    receive(component, unit, wire_frame(0x3C, data));
+    observe(wire_frame(0x3C, data));
     CHECK(decoded.state == "level ?" && raw.state == "00000000000100000000");
     // All-off is a valid observation, distinct from never receiving a frame.
-    receive(component, unit, wire_frame(0x3C, std::vector<uint8_t>(10, 0)));
+    observe(wire_frame(0x3C, std::vector<uint8_t>(10, 0)));
     CHECK(raw.state == "00000000000000000000" && decoded.has_state() && decoded.state.empty());
 
     // Burst traffic forwards every frame, but the entity exposes the latest
@@ -174,11 +194,15 @@ inline void check_passive_ccease()
     panel.output.clear();
     int before = raw_calls;
     receive(component, unit, burst);
-    CHECK(raw_calls == before + 1 && decoded.state == "Sun 14:48" + symbols);
     if (proxy)
-      CHECK(panel.output == burst && unit.output.empty());
+    {
+      CHECK(panel.output == burst && unit.output.empty() && raw_calls == before);
+      receive(component, panel, wire_ack);
+      CHECK(unit.output == wire_ack);
+    }
     else
       CHECK((unit.output == std::vector<uint8_t>{7, 0xF3, 7, 0xF3}) && panel.output.empty());
+    CHECK(raw_calls == before + 1 && decoded.state == "Sun 14:48" + symbols);
   }
 }
 
@@ -206,18 +230,22 @@ inline void check_ccease_callback_mirror()
     int callbacks = 0;
     text.add_on_state_callback([&](const std::string &)
     {
-      CHECK(panel.output == frame && unit.output.empty());
+      CHECK(panel.output == frame && unit.output == wire_ack);
       ++callbacks;
+      test_clock::advance(650);
       component.set_level(2);
     });
     receive(component, unit, frame);
-    CHECK(callbacks == 1 && panel.output == frame && unit.output.empty() && component.queued_command_count_ == 1);
+    CHECK(callbacks == 0 && panel.output == frame && unit.output.empty());
 
-    // The requested control write waits for the display ACK, rather than
-    // racing it or being sent before the observed frame is mirrored.
-    receive(component, panel, wire_ack);
-    CHECK(unit.output == wire_ack);
+    // A split ACK may finish after the quiet window. The incomplete panel
+    // frame must keep publication deferred even when no bytes are available.
+    receive(component, panel, {0x07});
+    test_clock::advance(251);
     component.loop();
+    CHECK(callbacks == 0 && unit.output.empty());
+    receive(component, panel, {0xF3});
+    CHECK(callbacks == 1 && text.has_state());
     auto expected = wire_ack;
     const auto command = wire_frame(CMD_SET_LEVEL, {2});
     expected.insert(expected.end(), command.begin(), command.end());
