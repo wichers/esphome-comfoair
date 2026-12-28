@@ -37,10 +37,10 @@ service semantics. In particular:
 | Unit / bus | Evidence | What is **not** established |
 | --- | --- | --- |
 | CA160 v1.40 + ComfoSense 67 (legacy RS232) | Juxi98 reports real observations on the source fork; see [their hardware/limitations](../profiles/unleashed/RELEASE_NOTES.md) | This combined build, CC Ease, tap/proxy and accessories absent from that installation have not been tested there |
-| CA350 direct RS232 | [Upstream captures](hardware.md) confirm direct measurements, calibration readback and absent enthalpy handling on one installation | Exact unit firmware, installer/reset, proxy, combined firmware |
+| CA350 direct RS232 (historical reported label) | [Upstream captures](hardware.md) confirm direct measurements, calibration readback and absent enthalpy handling; see subsequent WHR 930 model clarification | Independently identified CA350 hardware, exact unit firmware, installer/reset, proxy, combined firmware |
 | CA350 Lux with CC Ease | Captured display payload plus synthetic proxy fixtures; see [CC Ease evidence](hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified) | Paired bus timing/ACK, hardware control, and model-wide panel compatibility |
-| N930 (owner-reported), direct UART | [Live observation](hardware.md#n930-direct-uart--28-december-2026) on merged main driver with unchanged original configuration: successful OTA, normal status/readback and unchanged calibration | Exact ventilation-unit firmware/model suffix, physical control/installer writes, CC Ease/proxy, isolated Unleashed profile and experimental temperature ratios |
-| CA200/500/550, ComfoD 300/350/450/550, WHR 930/950 | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
+| WHR 930 (owner-confirmed), direct UART | [Live observation and model clarification](hardware.md#whr-930-direct-uart--28-december-2026) on merged main driver with unchanged original configuration: successful OTA, normal status/readback and unchanged calibration | Exact ventilation-unit firmware/model suffix, physical control/installer writes, CC Ease/proxy, isolated Unleashed profile and experimental temperature ratios |
+| CA200/500/550, ComfoD 300/350/450/550, WHR 950 and other WHR 930 revisions | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
 | G90-300 on RS485/Avignon, E300/E400 on Modbus, Q350/Q450/Q600 on CAN | Different bus or protocol | Not made compatible by this merge |
 
 ## Experimental temperature ratios
@@ -48,8 +48,8 @@ service semantics. In particular:
 The merged source includes two optional, experimental candidate sensors
 (`heat_recovery_efficiency`, `supply_air_efficiency`). They have not been
 promoted to stable field use. They estimate temperature ratios from T1–T4,
-not thermal efficiency or an energy balance. The N930 main-driver readback
-test kept both unconfigured; their behavior and opt-in timing are still
+not thermal efficiency or an energy balance. The WHR 930 main-driver
+readback test kept both unconfigured; their behavior and opt-in timing are still
 unverified on live hardware. See the [usage and timing caveats](../README.md#experimental-heat-recovery-temperature-ratios-not-yet-verified-on-hardware).
 
 Before promoting either sensor or its opt-in callback/timeout changes to a

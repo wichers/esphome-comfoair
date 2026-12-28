@@ -5,7 +5,9 @@
 User-provided logs from an ESP32-S3 running ESPHome 2026.10.1 and component
 commit `c41b4673466a1c2abe1a00157f278d8edf2e90ca` cover approximately 81 seconds,
 14:31:13–14:32:34 local time. The user identified the unit as a ComfoAir 350;
-its own firmware version is unknown. Initial 0.00 version messages were printed
+its own firmware version is unknown. The model was reported at the time;
+see the later owner correction in the [WHR 930 observation](#whr-930-direct-uart--28-december-2026).
+Initial 0.00 version messages were printed
 before version requests and are not firmware identification.
 
 Observed:
@@ -35,7 +37,7 @@ were completed.
 ## Follow-up: enthalpy fix — 30 October 2026
 
 The user installed the test YAML pinned to merged commit
-`a1ba20362b8fe3a79d9575feff186d0318ce0eae`. Logs from the same ComfoAir 350,
+`a1ba20362b8fe3a79d9575feff186d0318ce0eae`. Logs from the same installation,
 ESP32-S3/ESP-IDF and ESPHome 2026.10.1 cover approximately 73 seconds,
 14:47:58–14:49:11 local time, including two complete regular poll cycles.
 
@@ -55,11 +57,16 @@ setup and the enthalpy fix, not a 90-second continuous observation,
 disconnect recovery, installer/reset commands, display-proxy behavior or
 long-term stability. Those limits must remain explicit in release notes.
 
-## N930 direct UART — 28 December 2026
+## WHR 930 direct UART — 28 December 2026
 
-The owner identified the installation as an N930. The ventilation unit's
-exact model suffix and firmware were not independently identified. Its
-ESP32-S3 DevKitC-1 ran ESPHome 2026.12.2 with ESP-IDF and direct UART
+On 28 December 2026 the owner confirmed that the tested unit is a
+WHR 930, consistent with the owner's [28 October 2025 report](https://github.com/wichers/esphome-comfoair/issues/68#issuecomment-3455875199).
+The October 2026 evidence above retains the ComfoAir 350 model name
+reported at the time. The later owner confirmation supersedes that
+designation for the current installation; the earlier report is not
+independent evidence of a separate CA350 device. The precise WHR 930
+subvariant and ventilation-unit firmware were not independently read.
+Its ESP32-S3 DevKitC-1 ran ESPHome 2026.12.2 with ESP-IDF and direct UART
 (no panel proxy). The unchanged original configuration was built with
 the merged main driver at `1d8c8ef54a540faf3b1ea08c275687895a01f695`.
 An app-only encrypted OTA succeeded; device information confirmed the
@@ -87,7 +94,7 @@ profile nor the new optional display, version, fault-history or experimental
 temperature-ratio entities was enabled. This verifies short-term operation
 and readback of the **original main-driver configuration** on this one
 installation, not the experimental features, physical write behavior,
-serial timing, all N930/WHR variants, or long-term stability.
+serial timing, other unit variants, or long-term stability.
 
 ## CC Ease on ComfoAir 350 Lux (not yet verified)
 
