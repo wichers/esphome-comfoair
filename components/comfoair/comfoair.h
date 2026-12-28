@@ -377,6 +377,7 @@ public:
     }
 
     this->service_rx_(*this, this->caRxBuffer_au8, &this->caRxIdx_u8, false);
+    this->publish_observed_diagnostics_();
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -874,7 +875,7 @@ protected:
         log_bootloader_version_();
       }
       if (bootloader_version != nullptr)
-        bootloader_version->publish_state(format_unit_version_(bootloader_version_, true));
+        this->diagnostic_versions_pending_ |= 0x01;
       break;
     case RES_GET_FIRMWARE_VERSION:
       cache_version_(firmware_version_, msg_data, msg_length_u8, true);
@@ -884,7 +885,7 @@ protected:
         log_firmware_version_();
       }
       if (firmware_version != nullptr)
-        firmware_version->publish_state(format_unit_version_(firmware_version_, true));
+        this->diagnostic_versions_pending_ |= 0x02;
       break;
     case RES_GET_CONNECTOR_BOARD_VERSION:
       cache_version_(connector_board_version_, msg_data, msg_length_u8, false);
@@ -893,13 +894,8 @@ protected:
         connector_board_version_received_ = true;
         log_connector_board_version_();
       }
-      if (connector_board_version != nullptr)
-        connector_board_version->publish_state(format_unit_version_(connector_board_version_, false));
-      // Bytes 12 and 13 are optional packed revisions, not live panel responses.
-      if (cc_ease_version != nullptr)
-        cc_ease_version->publish_state(format_panel_version_(connector_board_version_[12]));
-      if (cc_luxe_version != nullptr)
-        cc_luxe_version->publish_state(format_panel_version_(connector_board_version_[13]));
+      if (connector_board_version != nullptr || cc_ease_version != nullptr || cc_luxe_version != nullptr)
+        this->diagnostic_versions_pending_ |= 0x04;
       break;
     case RES_GET_FAN_STATUS:
     {
@@ -1098,11 +1094,14 @@ protected:
       {
         filter_status->publish_state(status == 0 ? "Ok" : (status == 1 ? "Full" : "Unknown"));
       }
-      text_sensor::TextSensor *entries[] = {error_status, last_error, second_last_error, third_last_error};
-      for (uint8_t i = 0; i < 4; i++)
+      if (error_status != nullptr)
+        error_status->publish_state(decode_fault_entry_(msg_data, msg_length_u8, 0));
+      if (last_error != nullptr || second_last_error != nullptr || third_last_error != nullptr)
       {
-        if (entries[i] != nullptr)
-          entries[i]->publish_state(decode_fault_entry_(msg_data, msg_length_u8, i));
+        // Store only the defined length. An invalid reply leaves the snapshot
+        // untouched; multiple valid replies in a busy cycle coalesce to the latest.
+        this->diagnostic_faults_length_ = std::min<size_t>(msg_length_u8, sizeof(this->diagnostic_faults_));
+        memcpy(this->diagnostic_faults_, msg_data, this->diagnostic_faults_length_);
       }
       // Keep the binary sensor unknown when the protocol does not report a valid OK/full value.
       if (filter_status_full != nullptr && status <= 1)
@@ -1557,6 +1556,49 @@ protected:
       this->current_temperature = NAN;
       this->target_temperature = NAN;
       this->publish_state();
+    }
+  }
+
+  bool safe_to_publish_observation_()
+  {
+    // Publishing an ESPHome entity may synchronously run a YAML on_value
+    // automation that requests a control write. Wait until RX has been
+    // mirrored and the existing display-ACK quiet window has ended.
+    return !this->has_proxy_uart_ ||
+           (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && !this->proxy_msg_pending_ &&
+            !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
+  }
+
+  void publish_observed_diagnostics_()
+  {
+    if ((this->diagnostic_versions_pending_ == 0 && this->diagnostic_faults_length_ == 0) ||
+        !this->safe_to_publish_observation_())
+      return;
+
+    const uint8_t versions = this->diagnostic_versions_pending_;
+    this->diagnostic_versions_pending_ = 0;
+    if ((versions & 0x01) && bootloader_version != nullptr)
+      bootloader_version->publish_state(format_unit_version_(bootloader_version_, true));
+    if ((versions & 0x02) && firmware_version != nullptr)
+      firmware_version->publish_state(format_unit_version_(firmware_version_, true));
+    if (versions & 0x04)
+    {
+      if (connector_board_version != nullptr)
+        connector_board_version->publish_state(format_unit_version_(connector_board_version_, false));
+      // Bytes 12 and 13 are optional packed revisions, not live panel queries.
+      if (cc_ease_version != nullptr)
+        cc_ease_version->publish_state(format_panel_version_(connector_board_version_[12]));
+      if (cc_luxe_version != nullptr)
+        cc_luxe_version->publish_state(format_panel_version_(connector_board_version_[13]));
+    }
+    const uint8_t length = this->diagnostic_faults_length_;
+    this->diagnostic_faults_length_ = 0;
+    if (length != 0)
+    {
+      text_sensor::TextSensor *entries[] = {last_error, second_last_error, third_last_error};
+      for (uint8_t i = 0; i < 3; i++)
+        if (entries[i] != nullptr)
+          entries[i]->publish_state(decode_fault_entry_(this->diagnostic_faults_, length, i + 1));
     }
   }
 
@@ -2094,6 +2136,9 @@ protected:
   uint8_t bootloader_version_[13]{0};
   uint8_t firmware_version_[13]{0};
   uint8_t connector_board_version_[14]{0};
+  uint8_t diagnostic_versions_pending_{0};
+  uint8_t diagnostic_faults_length_{0};
+  uint8_t diagnostic_faults_[17]{};
 
 public:
   binary_sensor::BinarySensor *connected{nullptr};

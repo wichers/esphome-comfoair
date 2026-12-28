@@ -131,6 +131,82 @@ inline void decoder_reads_versions()
   CHECK(fixture.uart.output.empty() && bootloader.state == "Unknown");
 }
 
+inline void diagnostics_forward_before_callbacks()
+{
+  using namespace esphome;
+  using namespace esphome::comfoair;
+  for (uint8_t command :
+       {RES_GET_BOOTLOADER_VERSION, RES_GET_FIRMWARE_VERSION, RES_GET_CONNECTOR_BOARD_VERSION, RES_GET_FAULTS})
+  {
+    for (bool owned : {false, true})
+    {
+      TestUART unit, panel;
+      TestComfoAir component;
+      component.set_uart_parent(&unit);
+      component.set_proxy_uart_component(&panel);
+      text_sensor::TextSensor observation;
+      switch (command)
+      {
+      case RES_GET_BOOTLOADER_VERSION:
+        component.set_bootloader_version(&observation);
+        break;
+      case RES_GET_FIRMWARE_VERSION:
+        component.set_firmware_version(&observation);
+        break;
+      case RES_GET_CONNECTOR_BOARD_VERSION:
+        component.set_connector_board_version(&observation);
+        break;
+      default:
+        component.set_last_error(&observation);
+        break;
+      }
+      component.setup();
+      const uint8_t requested = command - 1;
+      if (owned)
+      {
+        const auto request = wire_frame(requested, {});
+        receive(component, panel, request);
+        CHECK(unit.output == request && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+        unit.output.clear();
+        receive(component, unit, wire_ack); // intermediate ACK does not release read ownership
+        CHECK(panel.output == wire_ack && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+        panel.output.clear();
+      }
+      const auto frame = wire_frame(command, command == RES_GET_FAULTS ? std::vector<uint8_t>{0, 0, 1, 0, 0, 0, 0, 0, 0}
+                                                                       : std::vector<uint8_t>{1, 40, 0});
+      int callback_calls = 0;
+      observation.add_on_state_callback(
+          [&](const std::string &state)
+          {
+            ++callback_calls;
+            CHECK(state == (command == RES_GET_FAULTS                    ? "A1"
+                            : command == RES_GET_CONNECTOR_BOARD_VERSION ? "v1.40"
+                                                                         : "v1.40 b0"));
+            CHECK(panel.output == frame);
+            CHECK(unit.output == wire_ack); // display ACK already forwarded, no new local command yet
+            test_clock::advance(650);       // a slow automation cannot preempt the in-flight response
+            component.set_level(2);
+          });
+
+      // The response must be mirrored byte-for-byte, including unsolicited
+      // frames received while IDLE. No callback or local TX until ACK.
+      receive(component, unit, frame);
+      CHECK(panel.output == frame && unit.output.empty());
+      CHECK(callback_calls == 0 && !observation.has_state());
+      test_clock::advance(100);
+      component.loop();
+      CHECK(callback_calls == 0 && unit.output.empty());
+
+      receive(component, panel, wire_ack);
+      auto expected = wire_ack;
+      const auto control = wire_frame(CMD_SET_LEVEL, {2});
+      expected.insert(expected.end(), control.begin(), control.end());
+      CHECK(callback_calls == 1 && observation.has_state());
+      CHECK(unit.output == expected && panel.output == frame);
+    }
+  }
+}
+
 inline void decoder_reads_fans_and_zero_period()
 {
   using namespace esphome;
@@ -374,6 +450,7 @@ inline void decoder_reads_faults_and_filter_status()
     std::vector<uint8_t> message{0, RES_GET_FAULTS, length};
     message.insert(message.end(), history.begin(), history.begin() + length);
     CHECK(component.parseRxMessage_(message.data()));
+    component.publish_observed_diagnostics_();
     const auto expected = [length](const std::string &base, uint8_t index, const char *ea, const char *high)
     { return base + (length >= 10 + index ? ea : "") + (length >= 14 + index ? high : ""); };
     CHECK(errors.state == expected("A1, E2", 0, ", EA1", ", A9"));

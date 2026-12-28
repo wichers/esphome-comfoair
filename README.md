@@ -286,7 +286,9 @@ will remain unknown until a valid fault reply is otherwise observed (e.g. via
 the existing proxy). `None` means no error in the fields reported by that
 reply; older units may not report the optional EA or higher A fault bytes.
 Use `connected` and `response_age` to assess the transport: diagnostic
-snapshots retain their last valid observations.
+snapshots retain their last valid observations. New diagnostic snapshots are
+published after serial forwarding and the existing display-ACK quiet window,
+so an attached panel can briefly delay their availability.
 
 To expose the installer-size select explicitly:
 
