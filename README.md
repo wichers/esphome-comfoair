@@ -294,11 +294,12 @@ Sustained continuous panel/ESP traffic or an unfinished panel frame may
 postpone publication indefinitely; pending snapshots are coalesced to the
 latest valid reply, not replayed as a history of ESPHome events.
 
-### Experimental heat-recovery temperature ratios (not in the stable draft)
+### Experimental heat-recovery temperature ratios (not yet verified on hardware)
 
-These two optional observations are available **only on this experimental
-review branch**. They have been tested with synthetic UART fixtures, not a
-physical installation. Do not enable them on a live unit until the
+These two optional observations are present in the merged source but remain
+**experimental**. They have been tested with synthetic UART fixtures; the
+N930 direct-UART test left both unconfigured. Do not enable them on a live
+unit until the
 [physical promotion gates](doc/integration-unleashed.md#experimental-temperature-ratios)
 have been met for that model and connection. Existing configurations remain
 unchanged when neither entity is configured.

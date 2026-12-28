@@ -55,6 +55,40 @@ setup and the enthalpy fix, not a 90-second continuous observation,
 disconnect recovery, installer/reset commands, display-proxy behavior or
 long-term stability. Those limits must remain explicit in release notes.
 
+## N930 direct UART — 28 December 2026
+
+The owner identified the installation as an N930. The ventilation unit's
+exact model suffix and firmware were not independently identified. Its
+ESP32-S3 DevKitC-1 ran ESPHome 2026.12.2 with ESP-IDF and direct UART
+(no panel proxy). The unchanged original configuration was built with
+the merged main driver at `1d8c8ef54a540faf3b1ea08c275687895a01f695`.
+An app-only encrypted OTA succeeded; device information confirmed the
+newly compiled firmware and Home Assistant reported the restarted device.
+
+Read-only observation of normal polling after initialization: eleven
+snapshots over 192 seconds, including the final complete comparison of
+the 99 existing Home Assistant entities.
+
+- Communication and device status were online throughout those sampled
+  observations, with response age approximately 0.16–1.94 seconds.
+- All 99 existing entity states were retrieved. Seven were already unknown
+  before OTA (four temperature fields and three action buttons); none newly
+  became unknown or unavailable.
+- The selected ventilation mode, both fan percentages, comfort setpoint,
+  both fan calibration tables and unit-size setting were unchanged.
+- Fault status was None, filter status Ok, bypass closed, and frost
+  protection/preheating inactive.
+
+No manual ventilation-setting, installer or reset commands were sent during
+the test. The installation retained its existing Home Assistant ventilation
+automation, so this is not a receive-only wire capture or a proof that no
+ordinary automation controls were issued. Neither the isolated Unleashed
+profile nor the new optional display, version, fault-history or experimental
+temperature-ratio entities was enabled. This verifies short-term operation
+and readback of the **original main-driver configuration** on this one
+installation, not the experimental features, physical write behavior,
+serial timing, all N930/WHR variants, or long-term stability.
+
 ## CC Ease on ComfoAir 350 Lux (not yet verified)
 
 `sh tests/lab.sh ccease` models two possible replies to the panel's `0x35`
