@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace esphome
 {
@@ -380,26 +381,26 @@ public:
 
   float get_setup_priority() const override { return setup_priority::DATA; }
 
+  // Unit revision fields and fault history inspired by Juxi98/comfoair-unleashed
+  // (GPL-3.0). These diagnostics only observe already received responses.
   void log_bootloader_version_()
   {
-    const uint8_t *p = this->bootloader_version_;
-    ESP_LOGCONFIG(TAG, "  Bootloader %.10s v%0d.%02d b%2d", p + 3, p[0], p[1], p[2]);
+    ESP_LOGCONFIG(TAG, "  Bootloader %s", format_unit_version_(this->bootloader_version_, true).c_str());
   }
 
   void log_firmware_version_()
   {
-    const uint8_t *p = this->firmware_version_;
-    ESP_LOGCONFIG(TAG, "  Firmware %.10s v%0d.%02d b%2d", p + 3, p[0], p[1], p[2]);
+    ESP_LOGCONFIG(TAG, "  Firmware %s", format_unit_version_(this->firmware_version_, true).c_str());
   }
 
   void log_connector_board_version_()
   {
+    ESP_LOGCONFIG(TAG, "  Connector Board %s", format_unit_version_(this->connector_board_version_, false).c_str());
     const uint8_t *p = this->connector_board_version_;
-    ESP_LOGCONFIG(TAG, "  Connector Board %.10s v%0d.%02d", p + 2, p[0], p[1]);
-    if (p[12] != 0)
-      ESP_LOGCONFIG(TAG, "  CC-Ease v%0d.%02d", p[12] >> 4, p[12] & 0x0f);
-    if (p[13] != 0)
-      ESP_LOGCONFIG(TAG, "  CC-Luxe v%0d.%02d", p[13] >> 4, p[13] & 0x0f);
+    if (p[12] != 0 && p[12] != 0xFF)
+      ESP_LOGCONFIG(TAG, "  CC-Ease %s", format_panel_version_(p[12]).c_str());
+    if (p[13] != 0 && p[13] != 0xFF)
+      ESP_LOGCONFIG(TAG, "  CC-Luxe %s", format_panel_version_(p[13]).c_str());
   }
 
   void reset_errors(void) { reset_errors_(false, true); }
@@ -866,28 +867,39 @@ protected:
     switch (msg_command_u8)
     {
     case RES_GET_BOOTLOADER_VERSION:
-      memcpy(bootloader_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(bootloader_version_)));
+      cache_version_(bootloader_version_, msg_data, msg_length_u8, true);
       if (!bootloader_version_received_)
       {
         bootloader_version_received_ = true;
         log_bootloader_version_();
       }
+      if (bootloader_version != nullptr)
+        bootloader_version->publish_state(format_unit_version_(bootloader_version_, true));
       break;
     case RES_GET_FIRMWARE_VERSION:
-      memcpy(firmware_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(firmware_version_)));
+      cache_version_(firmware_version_, msg_data, msg_length_u8, true);
       if (!firmware_version_received_)
       {
         firmware_version_received_ = true;
         log_firmware_version_();
       }
+      if (firmware_version != nullptr)
+        firmware_version->publish_state(format_unit_version_(firmware_version_, true));
       break;
     case RES_GET_CONNECTOR_BOARD_VERSION:
-      memcpy(connector_board_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(connector_board_version_)));
+      cache_version_(connector_board_version_, msg_data, msg_length_u8, false);
       if (!connector_board_version_received_)
       {
         connector_board_version_received_ = true;
         log_connector_board_version_();
       }
+      if (connector_board_version != nullptr)
+        connector_board_version->publish_state(format_unit_version_(connector_board_version_, false));
+      // Bytes 12 and 13 are optional packed revisions, not live panel responses.
+      if (cc_ease_version != nullptr)
+        cc_ease_version->publish_state(format_panel_version_(connector_board_version_[12]));
+      if (cc_luxe_version != nullptr)
+        cc_luxe_version->publish_state(format_panel_version_(connector_board_version_[13]));
       break;
     case RES_GET_FAN_STATUS:
     {
@@ -1086,16 +1098,11 @@ protected:
       {
         filter_status->publish_state(status == 0 ? "Ok" : (status == 1 ? "Full" : "Unknown"));
       }
-      if (error_status != nullptr)
+      text_sensor::TextSensor *entries[] = {error_status, last_error, second_last_error, third_last_error};
+      for (uint8_t i = 0; i < 4; i++)
       {
-        std::string faults;
-        this->append_fault_bits_(faults, msg_data[0], "A", 1);
-        this->append_fault_bits_(faults, msg_data[1], "E", 1);
-        if (msg_length_u8 >= 10)
-          this->append_fault_bits_(faults, msg_data[9], "EA", 1);
-        if (msg_length_u8 >= 14)
-          this->append_fault_ahigh_(faults, msg_data[13]);
-        error_status->publish_state(faults.empty() ? "None" : faults);
+        if (entries[i] != nullptr)
+          entries[i]->publish_state(decode_fault_entry_(msg_data, msg_length_u8, i));
       }
       // Keep the binary sensor unknown when the protocol does not report a valid OK/full value.
       if (filter_status_full != nullptr && status <= 1)
@@ -1551,6 +1558,78 @@ protected:
       this->target_temperature = NAN;
       this->publish_state();
     }
+  }
+
+  template <size_t N> void cache_version_(uint8_t (&version)[N], const uint8_t *data, uint8_t length, bool has_beta)
+  {
+    // Older/shorter replies are valid but must never retain suffix bytes from
+    // a previous full reply. Only decode the complete documented name field.
+    const size_t revision_length = has_beta ? 3 : 2;
+    memset(version, 0, N);
+    memcpy(version, data, std::min<size_t>(length, N));
+    if (length < revision_length + 10)
+      memset(version + revision_length, 0, 10);
+  }
+
+  std::string format_unit_version_(const uint8_t *version, bool has_beta) const
+  {
+    if (version[0] == 0xFF || version[1] == 0xFF || (has_beta && version[2] == 0xFF))
+      return "Unknown";
+
+    // Names are fixed-width ASCII, possibly NUL/FF/space-padded. Do not let
+    // an unknown label or serial control character leak into the entity/log.
+    const uint8_t *label = version + (has_beta ? 3 : 2);
+    std::string name;
+    bool ended = false;
+    for (size_t i = 0; i < 10; i++)
+    {
+      uint8_t c = label[i];
+      if (c == 0 || c == 0xFF)
+        ended = true;
+      else if (c < 0x20 || c > 0x7E || (ended && c != ' '))
+      {
+        name.clear();
+        break;
+      }
+      else if (!ended)
+        name += static_cast<char>(c);
+    }
+    while (!name.empty() && name.back() == ' ')
+      name.pop_back();
+
+    char revision[32];
+    if (has_beta)
+      snprintf(revision, sizeof(revision), "v%u.%02u b%u", static_cast<unsigned>(version[0]),
+               static_cast<unsigned>(version[1]), static_cast<unsigned>(version[2]));
+    else
+      snprintf(revision, sizeof(revision), "v%u.%02u", static_cast<unsigned>(version[0]),
+               static_cast<unsigned>(version[1]));
+    return name.empty() ? std::string(revision) : name + " " + revision;
+  }
+
+  std::string format_panel_version_(uint8_t packed) const
+  {
+    // Absent and all-ones revisions do not establish an installed panel.
+    if (packed == 0 || packed == 0xFF)
+      return "Unknown";
+    char revision[16];
+    snprintf(revision, sizeof(revision), "v%u.%02u", static_cast<unsigned>(packed >> 4),
+             static_cast<unsigned>(packed & 0x0F));
+    return revision;
+  }
+
+  std::string decode_fault_entry_(const uint8_t *data, uint8_t length, uint8_t index) const
+  {
+    // Index 0 is the live fault; 1..3 are the stored history entries.
+    // The parser already enforces a minimum of nine data bytes.
+    std::string faults;
+    this->append_fault_bits_(faults, data[2 * index], "A", 1);
+    this->append_fault_bits_(faults, data[2 * index + 1], "E", 1);
+    if (length >= 10 + index)
+      this->append_fault_bits_(faults, data[9 + index], "EA", 1);
+    if (length >= 14 + index)
+      this->append_fault_ahigh_(faults, data[13 + index]);
+    return faults.empty() ? "None" : faults;
   }
 
   void append_fault_bits_(std::string &out, uint8_t bits, const char *prefix, int start_num) const
@@ -2023,6 +2102,14 @@ public:
   text_sensor::TextSensor *size{nullptr};
   text_sensor::TextSensor *filter_status{nullptr};
   text_sensor::TextSensor *error_status{nullptr};
+  text_sensor::TextSensor *bootloader_version{nullptr};
+  text_sensor::TextSensor *firmware_version{nullptr};
+  text_sensor::TextSensor *connector_board_version{nullptr};
+  text_sensor::TextSensor *cc_ease_version{nullptr};
+  text_sensor::TextSensor *cc_luxe_version{nullptr};
+  text_sensor::TextSensor *last_error{nullptr};
+  text_sensor::TextSensor *second_last_error{nullptr};
+  text_sensor::TextSensor *third_last_error{nullptr};
   binary_sensor::BinarySensor *filter_status_full{nullptr};
   text_sensor::TextSensor *frost_protection_level{nullptr};
   text_sensor::TextSensor *preheating_valve{nullptr};
@@ -2348,6 +2435,14 @@ public:
       button->set_parent(this);
   }
   void set_error_status(text_sensor::TextSensor *sensor) { this->error_status = sensor; }
+  void set_bootloader_version(text_sensor::TextSensor *sensor) { this->bootloader_version = sensor; }
+  void set_firmware_version(text_sensor::TextSensor *sensor) { this->firmware_version = sensor; }
+  void set_connector_board_version(text_sensor::TextSensor *sensor) { this->connector_board_version = sensor; }
+  void set_cc_ease_version(text_sensor::TextSensor *sensor) { this->cc_ease_version = sensor; }
+  void set_cc_luxe_version(text_sensor::TextSensor *sensor) { this->cc_luxe_version = sensor; }
+  void set_last_error(text_sensor::TextSensor *sensor) { this->last_error = sensor; }
+  void set_second_last_error(text_sensor::TextSensor *sensor) { this->second_last_error = sensor; }
+  void set_third_last_error(text_sensor::TextSensor *sensor) { this->third_last_error = sensor; }
   void set_filter_reset(ComfoAirFilterResetButton *button)
   {
     this->filter_reset_button_ = button;
