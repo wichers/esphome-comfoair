@@ -85,6 +85,17 @@ class ConfigTests(unittest.TestCase):
                 generated += (source / "esphome/core/defines.h").read_text()
             return result, generated
 
+    def test_integration_write_guard(self):
+        for mode, value in ((None, "false"), ("level_and_temperature", "true")):
+            options = {} if mode is None else {"integration_writes": mode}
+            result, generated = self.run_config(entities=options, generate=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"set_integration_basic_writes({value})", generated)
+        for rejected in ("full", "installer", "all", True):
+            with self.subTest(rejected=rejected):
+                result, _ = self.run_config(entities={"integration_writes": rejected})
+                self.assertNotEqual(result.returncode, 0)
+
     def test_minimal_without_size_select(self):
         """Issue #97: an omitted select must not create an entity."""
         result, generated = self.run_config(generate=True)

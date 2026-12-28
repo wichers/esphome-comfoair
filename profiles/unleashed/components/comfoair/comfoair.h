@@ -288,6 +288,9 @@ class ComfoAirComponent : public climate::Climate, public PollingComponent, publ
   friend class ComfoAirKeyButton;
 
 public:
+  // No ESP-originated unit setting writes by default on the integration branch.
+  void set_integration_basic_writes(bool enabled) { this->integration_basic_writes_ = enabled; }
+
   // Poll every 2000 ms
   ComfoAirComponent() : Climate(), PollingComponent(2000), UARTDevice() {}
 
@@ -1637,11 +1640,35 @@ protected:
         entity->invalidate_state();
   }
 
+  // The fake UART harness may exercise the complete fork. This override has no
+  // YAML/codegen setter and is not compiled into ESP8266/ESP32 firmware.
+#ifdef USE_HOST
+  bool synthetic_full_protocol_{false};
+#endif
+  bool integration_basic_writes_{false};
+  bool integration_tx_allowed_(uint8_t command, const uint8_t *data, uint8_t length) const
+  {
+#ifdef USE_HOST
+    if (this->synthetic_full_protocol_)
+      return true;
+#endif
+    // Allow only known, payload-free queries. In particular 0x37 with all-zero
+    // keys is *not* a query: even a release can interfere with a wall panel.
+    if (length == 0)
+      return memchr(READ_COMMANDS, command, READ_COMMAND_COUNT) != nullptr;
+    if (!this->integration_basic_writes_ || data == nullptr || length != 1)
+      return false;
+    return (command == CMD_SET_LEVEL && data[0] >= 1 && data[0] <= 4) ||
+           (command == CMD_SET_COMFORT_TEMPERATURE && data[0] >= 64 && data[0] <= 98);
+  }
+
   // --- TX functions ---
 
   // Build TX-array
   bool write_command_(const uint8_t command, const uint8_t *command_data, uint8_t command_data_length)
   {
+    if (!this->integration_tx_allowed_(command, command_data, command_data_length))
+      return false;
     if (command_data_length > MAX_PROTOCOL_DATA_SIZE)
     {
       ESP_LOGW(TAG, "Command 0x%02X payload is too large: %u", command, command_data_length);
@@ -2547,6 +2574,10 @@ protected:
   // or queue them for loop(). Returns false when the command is rejected.
   bool send_control_command_(uint8_t command, const uint8_t *data, uint8_t length)
   {
+    // Reject before staging a control, too. A blocked request cannot become a
+    // delayed write or be reported as successfully queued.
+    if (!this->integration_tx_allowed_(command, data, length))
+      return false;
     // A key is released before anything else is sent.
     if (this->queued_command_count_ == 0 && this->key_releases_ == 0 && !this->in_display_quiet_window_() &&
         !this->in_control_gap_() && this->send_window_open_() && this->write_control_(command, data, length))

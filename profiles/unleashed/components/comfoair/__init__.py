@@ -790,6 +790,7 @@ CONFIG_SCHEMA = (
     climate.climate_schema(ComfoAirComponent, icon="mdi:hvac")
     .extend(
         {
+            cv.Optional("integration_writes", default="none"): cv.one_of("none", "level_and_temperature"),
             cv.Optional(CONF_PROXY_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_TAP_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_CLIMATE_TEMPERATURE_SOURCE, default="supply_air"): cv.one_of(
@@ -925,6 +926,7 @@ async def to_code(config):
     if any(key in config for keys in ACCESSORIES.values() for key in keys):
         cg.add_define("USE_COMFOAIR_ACCESSORIES")
     var = cg.new_Pvariable(config[CONF_ID])
+    cg.add(var.set_integration_basic_writes(config["integration_writes"] == "level_and_temperature"))
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)
     await climate.register_climate(var, config)

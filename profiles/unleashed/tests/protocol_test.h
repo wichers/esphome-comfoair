@@ -133,7 +133,12 @@ public:
   using ComfoAirComponent::update_deferred_;
   using ComfoAirComponent::write_command_;
   // Most tests send commands back to back; the pause is tested on its own.
-  TestComfoAir() { this->control_gap_ms_ = 0; }
+  explicit TestComfoAir(bool unrestricted_fake = true)
+  {
+    this->control_gap_ms_ = 0;
+    this->synthetic_full_protocol_ = unrestricted_fake;
+  }
+  using ComfoAirComponent::integration_tx_allowed_;
 };
 
 // Builds the wire frame the component must send for a write command.
@@ -1899,8 +1904,46 @@ inline void run_extension_tests()
 #include "recorder_test.h"
 #include "values_test.h"
 
+// Exercise the real shipping default (no fake-UART exemption): blocked writes
+// do not reach the UART, queue, or get deferred until the next free slot.
+inline void run_integration_policy_tests()
+{
+  TestUART uart;
+  TestComfoAir observer(false);
+  observer.set_uart_parent(&uart);
+  const uint8_t value[] = {2, 0, 0, 0, 0, 0, 3};
+  for (int c = 0; c < 256; c++)
+  {
+    CHECK(!observer.integration_tx_allowed_(c, value, 1));
+    CHECK(!observer.integration_tx_allowed_(c, nullptr, 1));
+    CHECK(!observer.send_control_command_(c, value, 1));
+    CHECK(!observer.write_command_(c, value, 1));
+  }
+  CHECK(observer.queued_command_count_ == 0 && uart.output.empty());
+  for (int c = 0; c < 256; c++)
+    CHECK(observer.integration_tx_allowed_(c, nullptr, 0) ==
+          (std::find(std::begin(READ_COMMANDS), std::end(READ_COMMANDS), c) != std::end(READ_COMMANDS)));
+  CHECK(!observer.integration_tx_allowed_(CMD_SET_TEST_MODE, nullptr, 0));
+  CHECK(!observer.integration_tx_allowed_(CMD_SET_BOOTLOADER_MODE, nullptr, 0));
+  CHECK(!observer.integration_tx_allowed_(CMD_CCEASE_BUTTON_STATUS, value, sizeof(value)));
+  CHECK(observer.write_command_(CMD_GET_FAN_STATUS, nullptr, 0));
+  CHECK(std::exchange(uart.output, {}) == expected_frame(CMD_GET_FAN_STATUS, {}));
+  observer.set_integration_basic_writes(true);
+  for (int c = 0; c < 256; c++)
+    for (int v = 0; v < 256; v++)
+    {
+      uint8_t raw = v;
+      bool permitted = (c == CMD_SET_LEVEL && v >= 1 && v <= 4) ||
+                       (c == CMD_SET_COMFORT_TEMPERATURE && v >= 64 && v <= 98);
+      CHECK(observer.integration_tx_allowed_(c, &raw, 1) == permitted);
+      CHECK(!observer.integration_tx_allowed_(c, &raw, 2));
+    }
+  CHECK(observer.send_control_command_(CMD_SET_LEVEL, value, 1));
+  CHECK(uart.output == expected_frame(CMD_SET_LEVEL, {2}));
+}
 inline void run_protocol_tests()
 {
+  run_integration_policy_tests();
   TestUART uart;
   TestComfoAir component;
   component.set_uart_parent(&uart);
