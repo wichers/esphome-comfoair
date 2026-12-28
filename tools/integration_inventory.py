@@ -30,6 +30,7 @@ def gate(key, kind):
 def inventory():
     stable = entities("stable_driver", ROOT)
     lab = entities("unleashed_profile", ROOT / "profiles/unleashed")
+    experimental = {"heat_recovery_efficiency", "supply_air_efficiency"} & stable.keys()
     lines = [
         "# Integration option inventory",
         "",
@@ -37,14 +38,18 @@ def inventory():
         "The climate entity and its level/temperature controls are separate from these optional entities.",
         "See the [device and release gates](integration-unleashed.md) and the [fork option reference](../profiles/unleashed/doc/entities.md).",
         "",
-        f"- Stable component on this branch: {len(stable)} optional entity keys.",
+        f"- Main driver on this branch: {len(stable)} optional entity keys, "
+        f"including {len(experimental)} experimental temperature-ratio candidates.",
         f"- Imported profile: {len(lab)} optional entity keys; {len(set(stable) & set(lab))} names shared.",
         "",
-        "| YAML entity key | Stable component | Imported profile | Imported profile gate |",
+        "| YAML entity key | Main driver on this branch | Imported profile | Imported profile gate |",
         "| --- | --- | --- | --- |",
     ]
     for key in sorted(stable.keys() | lab.keys()):
-        lines.append(f"| `{key}` | {stable.get(key, '—')} | {lab.get(key, '—')} | "
+        main_kind = stable.get(key, "—")
+        if key in experimental:
+            main_kind += " (experimental only)"
+        lines.append(f"| `{key}` | {main_kind} | {lab.get(key, '—')} | "
                      f"{gate(key, lab[key]) if key in lab else '—'} |")
     return "\n".join(lines) + "\n"
 

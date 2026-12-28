@@ -24,7 +24,7 @@ service semantics. In particular:
 | Stable direct UART, climate and proxy | Existing defaults and regression suite remain active | Preserve entity IDs, queue/ACK ordering, disconnect recovery and fan calibration as features move |
 | CC Ease display | Two individually optional observations of valid unit-to-panel `0x3C` frames in the stable driver; latest snapshot published after safe serial idle | CA350 Lux/CC Ease paired-direction capture; display decoding is not proof of boost or proxy hardware behavior |
 | Versions, past faults | Stable optional decoder for version/history, including shortened replies; no extra queries for these sensors | Keep publication after forwarding without delaying a panel ACK |
-| Temperatures, presence, heat recovery, analog/accessory and hour data | Fork decoders and fake-unit tests; the original efficiency estimates remain experimental | Physical-release blockers: per-model length/presence handling, independently fresh fan/bypass/frost/temperature evidence, invalidation on disconnect and proper callback ordering |
+| Temperatures, presence, heat recovery, analog/accessory and hour data | Fork decoders and fake-unit tests; this separate experimental branch adds two guarded temperature-ratio observations to the main driver | Physical-release blockers: per-model length/presence handling, independently fresh fan/bypass/frost/temperature evidence, invalidation on disconnect and proper callback ordering; no promotion without the dedicated gates below |
 | Panel, RF, Combiflow, recorder | Full parser, capture fixtures, tap and catalogue in the profile; recorder callbacks remain experimental | Physical-release blockers: privacy-by-default, feature-specific captures, bounded memory and callbacks outside critical receive paths. Test slow observers during partial frames and pending panel ACKs. Never publish raw IDs as evidence |
 | Read-all | Actual active sweep, isolated from normal monitoring; raw diagnostics explicitly required | Budget and deduplicate requests, report missing registers, and compare bus timing on each supported topology |
 | Ordinary ventilation/temperature control | Stable production path unchanged; opt-in narrowly scoped levels 1–4 and comfort 12–29 °C in the integration profile | Verify exact reply, accepted payload and operator priority on each device/panel |
@@ -41,6 +41,37 @@ service semantics. In particular:
 | CA350 Lux with CC Ease | Captured display payload plus synthetic proxy fixtures; see [CC Ease evidence](hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified) | Paired bus timing/ACK, hardware control, and model-wide panel compatibility |
 | CA200/500/550, ComfoD 300/350/450/550, WHR 930/950 | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
 | G90-300 on RS485/Avignon, E300/E400 on Modbus, Q350/Q450/Q600 on CAN | Different bus or protocol | Not made compatible by this merge |
+
+## Experimental temperature ratios
+
+The review branch deliberately keeps the two optional candidate sensors
+(`heat_recovery_efficiency`, `supply_air_efficiency`) outside the conservative
+integration draft and any stable release. They estimate temperature ratios
+from T1–T4, not thermal efficiency or an energy balance. No live hardware
+tests were performed for this branch. See the [usage and timing caveats](../README.md#experimental-heat-recovery-temperature-ratios-not-in-the-stable-draft).
+
+Before promoting either sensor or its opt-in callback/timeout changes to a
+physical release:
+
+1. Capture anonymised real unit replies for the target model and firmware:
+   D2 temperature presence and values, 0C fan duties/tachometer periods,
+   0E bypass position, E2 frost/preheater status and newer CE fan status.
+   Check absent, unknown and short replies without filling in missing values.
+2. With no control automations, compare the pre/post TX schedule and
+   temperature ratios against the reported raw temperatures. Confirm no
+   additional polls, no value during invalid/unknown operating states, and
+   expiry/recovery for each independently missing input.
+3. For each topology (direct, CC Ease, ComfoSense or other proxy in scope),
+   obtain paired-direction timing captures around an ordinary reply, its
+   ACK, partial/corrupt replies, missing replies, and slow observer callbacks.
+   Verify the UART has room for replies received during callback execution,
+   the one-time buffered-read grace cannot conceal a genuinely lost reply,
+   and queued controls never preempt a panel ACK or an unfinished response.
+4. Retest disconnect/reconnect, bounded expiry and queued-control timeout on
+   the actual supported targets before advertising a release. Home Assistant
+   connectivity and fake-UART success do not prove physical UART timing or
+   thermal performance. Do not publish or
+   enable these candidate sensors on an inferred rather than verified model.
 
 ## Promotion and removal of the temporary profile
 

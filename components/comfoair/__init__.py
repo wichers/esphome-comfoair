@@ -96,6 +96,8 @@ CONF_OUTSIDE_AIR_TEMPERATURE = "outside_air_temperature"
 CONF_SUPPLY_AIR_TEMPERATURE = "supply_air_temperature"
 CONF_RETURN_AIR_TEMPERATURE = "return_air_temperature"
 CONF_EXHAUST_AIR_TEMPERATURE = "exhaust_air_temperature"
+CONF_HEAT_RECOVERY_EFFICIENCY = "heat_recovery_efficiency"
+CONF_SUPPLY_AIR_EFFICIENCY = "supply_air_efficiency"
 CONF_ENTHALPY_TEMPERATURE = "enthalpy_temperature"
 CONF_EWT_TEMPERATURE = "ewt_temperature"
 CONF_REHEATING_TEMPERATURE = "reheating_temperature"
@@ -192,6 +194,8 @@ helper_comfoair = {
         CONF_SUPPLY_AIR_TEMPERATURE,
         CONF_RETURN_AIR_TEMPERATURE,
         CONF_EXHAUST_AIR_TEMPERATURE,
+        CONF_HEAT_RECOVERY_EFFICIENCY,
+        CONF_SUPPLY_AIR_EFFICIENCY,
         CONF_ENTHALPY_TEMPERATURE,
         CONF_EWT_TEMPERATURE,
         CONF_REHEATING_TEMPERATURE,
@@ -487,6 +491,18 @@ comfoair_sensors_schemas = cv.Schema(
             device_class=DEVICE_CLASS_TEMPERATURE,
             unit_of_measurement=UNIT_CELSIUS,
             accuracy_decimals=1,
+        ),
+        cv.Optional(CONF_HEAT_RECOVERY_EFFICIENCY): _measurement_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=1,
+            icon="mdi:heat-wave",
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_SUPPLY_AIR_EFFICIENCY): _measurement_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=1,
+            icon="mdi:heat-wave",
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
         cv.Optional(CONF_ENTHALPY_TEMPERATURE): _measurement_schema(
             device_class=DEVICE_CLASS_TEMPERATURE,

@@ -4,10 +4,10 @@ Generated from the two component registrations. This records names and policy, *
 The climate entity and its level/temperature controls are separate from these optional entities.
 See the [device and release gates](integration-unleashed.md) and the [fork option reference](../profiles/unleashed/doc/entities.md).
 
-- Stable component on this branch: 103 optional entity keys.
-- Imported profile: 245 optional entity keys; 101 names shared.
+- Main driver on this branch: 105 optional entity keys, including 2 experimental temperature-ratio candidates.
+- Imported profile: 245 optional entity keys; 103 names shared.
 
-| YAML entity key | Stable component | Imported profile | Imported profile gate |
+| YAML entity key | Main driver on this branch | Imported profile | Imported profile gate |
 | --- | --- | --- | --- |
 | `analog_input_1` | — | sensor | Observation; model evidence required |
 | `analog_input_1_direction` | — | select | Full write behavior in fake UART only |
@@ -132,7 +132,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `frost_protection_minutes` | sensor | sensor | Observation; model evidence required |
 | `frost_protection_select` | — | select | Full write behavior in fake UART only |
 | `frost_symbol_active` | — | binary_sensor | Observation; model evidence required |
-| `heat_recovery_efficiency` | — | sensor | Observation; model evidence required |
+| `heat_recovery_efficiency` | sensor (experimental only) | sensor | Observation; model evidence required |
 | `heat_recovery_input` | — | binary_sensor | Observation; model evidence required |
 | `init_mode` | — | switch | Full write behavior in fake UART only |
 | `init_mode_active` | — | binary_sensor | Observation; model evidence required |
@@ -239,7 +239,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `size` | text_sensor | text_sensor | Observation; model evidence required |
 | `size_select` | select | select | Full write behavior in fake UART only |
 | `summer_mode` | binary_sensor | binary_sensor | Observation; model evidence required |
-| `supply_air_efficiency` | — | sensor | Observation; model evidence required |
+| `supply_air_efficiency` | sensor (experimental only) | sensor | Observation; model evidence required |
 | `supply_air_level` | sensor | sensor | Observation; model evidence required |
 | `supply_air_level_absent` | number | number | Full write behavior in fake UART only |
 | `supply_air_level_high` | number | number | Full write behavior in fake UART only |

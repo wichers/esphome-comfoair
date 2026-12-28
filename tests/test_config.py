@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MEASUREMENTS = """
 response_age intake_fan_speed exhaust_fan_speed intake_fan_speed_rpm exhaust_fan_speed_rpm
 ventilation_level outside_air_temperature supply_air_temperature return_air_temperature
-exhaust_air_temperature enthalpy_temperature ewt_temperature reheating_temperature
+exhaust_air_temperature heat_recovery_efficiency supply_air_efficiency
+enthalpy_temperature ewt_temperature reheating_temperature
 kitchen_hood_temperature return_air_level supply_air_level bypass_valve bypass_factor bypass_step
 bypass_correction bypass_open_hours motor_current_bypass motor_current_preheating preheating_hours
 level0_hours level1_hours level2_hours level3_hours frost_protection_hours frost_protection_minutes
@@ -238,6 +239,10 @@ class ConfigTests(unittest.TestCase):
                 self.assertEqual(validated[key].get("device_class"), device_class)
         for key in counters:
             self.assertEqual(validated[key]["unit_of_measurement"], "h")
+        for key in ("heat_recovery_efficiency", "supply_air_efficiency"):
+            self.assertEqual(validated[key]["unit_of_measurement"], "%")
+            self.assertEqual(validated[key]["accuracy_decimals"], 1)
+            self.assertEqual(validated[key]["entity_category"], "diagnostic")
         # Entities without a device class icon get an mdi icon by default.
         for key in (
             "intake_fan_speed",
