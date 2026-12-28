@@ -29,7 +29,7 @@ esphome:
           }
           run_case("generated climate registration", [] { check_generated_climate_registration(*comfoair_id); });
           run_case("component version is published before UART traffic", [] {
-            check_generated_component_version(*comfoair_id, *reported_component_version);
+            check_generated_component_version(*comfoair_id, *reported_component_version, *display_raw, *display_text);
           });
           run_protocol_tests();
           exit(0);
@@ -51,3 +51,9 @@ comfoair:
   component_version:
     id: reported_component_version
     name: ComfoAir Component Version
+  cc_ease_display_raw:
+    id: display_raw
+    name: Display raw
+  cc_ease_display:
+    id: display_text
+    name: Display text

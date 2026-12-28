@@ -1,5 +1,6 @@
 #pragma once
 
+#include "protocol_ccease.h"
 #include "protocol_controls.h"
 #include "protocol_decoders.h"
 #include "protocol_frames.h"
@@ -20,10 +21,14 @@ inline void check_generated_climate_registration(const esphome::comfoair::ComfoA
 }
 
 inline void check_generated_component_version(esphome::comfoair::ComfoAirComponent &component,
-                                              esphome::text_sensor::TextSensor &version)
+                                              esphome::text_sensor::TextSensor &version,
+                                              esphome::text_sensor::TextSensor &raw,
+                                              esphome::text_sensor::TextSensor &decoded)
 {
-  CHECK(esphome::App.get_text_sensors().size() == 1);
-  CHECK(*esphome::App.get_text_sensors().begin() == &version);
+  const auto &sensors = esphome::App.get_text_sensors();
+  CHECK(sensors.size() == 3);
+  for (auto *expected : {&version, &raw, &decoded})
+    CHECK(std::find(sensors.begin(), sensors.end(), expected) != sensors.end());
   CHECK(!version.has_state());
   // on_boot runs this suite before ComfoAir setup. Test the real generated
   // component setup against a UART with no connected device.
@@ -33,10 +38,21 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
   CHECK(uart.input.empty() && uart.output.empty());
   CHECK(version.has_state() && version.state == esphome::comfoair::COMFOAIR_COMPONENT_VERSION);
   CHECK(version.state != "99.99.99" && version.state != ESPHOME_VERSION);
+  CHECK(!raw.has_state() && !decoded.has_state());
+  auto frame = wire_frame(0x3C, {0x82, 0x0E, 0xE6, 0x66, 0x07, 0x5B, 0, 0, 0, 0xE0});
+  uart.input.assign(frame.begin(), frame.end());
+  component.loop();
+  CHECK(uart.output == wire_ack); // The normal direct-UART ACK only.
+  CHECK(raw.state == "820EE666075B000000E0");
+  CHECK(decoded.state == "Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air");
 }
 
 inline void run_protocol_tests()
 {
+  run_case("CC Ease display adds no polls", check_ccease_poll_parity);
+  run_case("CC Ease passive display path", check_passive_ccease);
+  run_case("CC Ease callback waits for display ACK", check_ccease_callback_mirror);
+  run_case("CC Ease preserves proxy ACK characterization", run_ccease_characterization);
   run_case("escape framing across all 256 suffix bytes", wire_escapes_all_prefix_suffix_pairs);
   run_case("escaped and raw checksums", wire_accepts_escaped_and_legacy_raw_checksum);
   run_case("bad frames and resynchronization", wire_rejects_bad_frames_and_resynchronizes);
