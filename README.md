@@ -294,41 +294,69 @@ Sustained continuous panel/ESP traffic or an unfinished panel frame may
 postpone publication indefinitely; pending snapshots are coalesced to the
 latest valid reply, not replayed as a history of ESPHome events.
 
-### Optional heat-recovery temperature estimates
+### Experimental heat-recovery temperature ratios (not in the stable draft)
+
+These two optional observations are available **only on this experimental
+review branch**. They have been tested with synthetic UART fixtures, not a
+physical installation. Do not enable them on a live unit until the
+[physical promotion gates](doc/integration-unleashed.md#experimental-temperature-ratios)
+have been met for that model and connection. Existing configurations remain
+unchanged when neither entity is configured.
 
 ```yaml
-# Under comfoair:
+# Under comfoair, for the experimental fake-UART review:
 heat_recovery_efficiency:
-  name: Exhaust-side temperature efficiency
+  name: Exhaust-side temperature ratio
 supply_air_efficiency:
-  name: Supply-side temperature efficiency
+  name: Supply-side temperature ratio
 ```
 
-These **estimates**, adapted from the same GPL-3.0 fork, are percentages
-calculated from the presence-confirmed outside (T1), supply (T2), return
-(T3), and exhaust (T4) temperatures. The exhaust-side ratio is
-`(T3 - T4) / (T3 - T1)`; the supply-side ratio is
-`(T2 - T1) / (T3 - T1)`. Reporting requires a heating difference of at least
-5 °C, both fans confirmed running, a confirmed closed bypass, inactive frost
-protection and preheating, and valid temperatures. Every input must be
-independently refreshed within 30 seconds (or your shorter communication
-timeout). Missing/implausible inputs or ratios outside 0–100% give an unknown
-value; they are never clipped to 100%.
+Despite the retained fork entity keys, these are **temperature ratios, not
+thermal efficiency**. They are percentages calculated from the
+presence-confirmed outside (T1), supply (T2), return (T3), and exhaust (T4)
+temperatures. The exhaust-side ratio is `(T3 - T4) / (T3 - T1)`; the
+supply-side ratio is `(T2 - T1) / (T3 - T1)`. Reporting requires a heating
+difference of at least 5 °C, both fans confirmed running, a confirmed closed
+bypass, inactive frost protection and preheating, and valid temperatures.
+Every input must be independently refreshed within 30 seconds, or your
+shorter communication timeout. A valid reply triggers evaluation; otherwise
+the loop rechecks expiry roughly every second, so time-based invalidation
+can lag the threshold by about one second in a normally running loop
+(longer if a user callback blocks it). Unrelated valid replies do not
+refresh the required inputs. Missing/implausible inputs or ratios outside
+0–100% give an unknown value rather than being clipped.
 
-These are not a measured energy balance, heat output or rated efficiency.
-Airflows, sensor calibration, postheaters, and duct losses can affect the
-ratios. They are intended as passive diagnostics, not inputs to automatic
-control. They do not add polls: keep at least one of the existing fan speed
-or RPM entities and one of the existing valve/preheater or bypass motor-current
-entities configured to receive the required periodic fan and valve replies.
-The temperature and frost-status queries are already periodic.
-A live estimate expires on each input's own age even during proxy traffic.
-As with other entities, an `on_value` automation may explicitly request a
-write; those requests are queued while the estimate is being published after
-serial forwarding, and a slow callback cannot consume the existing display
-ACK opportunity. If a callback delays receiving an in-flight reply, already
-buffered serial bytes get at most one read opportunity per transaction
-before timeout; the timeout is unchanged when no reply has arrived.
+The ratios are not a measured energy balance, heat output or rated
+efficiency. Airflows, sensor calibration, postheaters, and duct losses can
+affect them. They are passive diagnostics, not inputs to automatic control.
+They do not add polls: keep at least one existing fan speed or RPM entity
+and one existing valve/preheater or bypass motor-current entity configured
+for the required periodic fan and valve replies. The temperature and
+frost-status queries are already periodic.
+
+The experiments deliberately re-evaluate stale inputs during proxy traffic.
+ESPHome publishes after serial receive/forwarding but `on_value` automations
+are synchronous and may explicitly request a write. **Only with a configured
+proxy** are such ordinary user-requested controls deferred through the existing
+queue during numeric publication. A direct UART has no such queue; ordinary
+callback writes retain their existing direct behavior. Do not attach control
+automations to these sensors.
+
+To avoid losing a proxy reply while a user callback blocks the receive loop,
+enabling either experimental ratio can change effective timeout behavior:
+
+- If the callback itself overruns the existing 250 ms display-ACK quiet
+  window, the quiet window is renewed after the callback returns.
+- If an in-flight unit read has exceeded 500 ms after such a callback,
+  already-buffered serial input gets at most one read opportunity per
+  transaction before releasing its owner. No extra grace is given when no
+  bytes have arrived, and repeated callbacks do not renew that grace.
+- The existing 5 s queued-control expiry remains in effect.
+
+These are deliberately bounded, opt-in changes, not established physical
+UART timing guarantees. In particular, real UART buffering under a slow
+callback still needs measurement. Keep the stable draft and production
+device configuration separate.
 
 To expose the installer-size select explicitly:
 

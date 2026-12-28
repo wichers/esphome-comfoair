@@ -65,6 +65,7 @@ including a split ACK that crosses the quiet-window timeout. Even a slow
 | `protocol_decoders.h` | Every decoded reply type, every shorter-than-required payload length, representative units/flags, option and presence masks, fault formats, and undefined bypass recovery. |
 | `protocol_proxy.h` | Who sends and receives each ACK, exact partial-frame and quiet-window cutoffs, queue ordering/limits/expiry, and ownership through intermediate ACKs and immediate panel polling. |
 | `protocol_controls.h` | Current/target temperature and fan modes, readback-confirmed size and calibration, invalid inputs, loss/recovery of telemetry, and preservation of confirmed or pending calibration across concurrent writes. |
+| `protocol_efficiencies.h` | Experimental temperature ratios: independent observations/expiry, presence, operating-state and range checks, clock wrap, unchanged poll schedule, callback/ACK ordering and bounded one-time buffered-read grace after slow callbacks. These remain fake-UART tests, not physical thermal or UART buffer validation. |
 
 `protocol.yaml` runs the real component and ESPHome entities with fake UARTs.
 The host-only build redirects ESPHome's POSIX clock call to a deterministic
