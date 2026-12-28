@@ -30,5 +30,9 @@ Some configs in the [original feature guide](REFERENCE.md) describe controls
 that the lab can exercise, but **embedded builds intentionally refuse those
 writes**, even if the Home Assistant control is visible. There is no “allow
 everything” YAML option. The tests exercise every family with an in-memory
-UART. See the [integration matrix and exit gates](../../doc/integration-unleashed.md)
+UART. The original heat-recovery and supply-air efficiency estimates still
+need freshness and invalidation validation; they are not measured efficiencies.
+Recorder callbacks also need forwarding/ACK timing validation, including a
+slow callback. These are physical-release blockers even with a green lab.
+See the [integration matrix and exit gates](../../doc/integration-unleashed.md)
 before proposing that a family become a supported upstream feature.
