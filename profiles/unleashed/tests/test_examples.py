@@ -92,10 +92,9 @@ class LevelTests(unittest.TestCase):
         ref = re.search(r"ref: (\S+)", lines)[1]
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory) / "repository"
-            target = repository / "profiles/unleashed"
-            target.mkdir(parents=True)
+            (repository / "profiles/unleashed").mkdir(parents=True)
             for folder in ("components", "examples"):
-                shutil.copytree(ROOT / folder, target / folder)
+                shutil.copytree(ROOT / folder, repository / "profiles/unleashed" / folder)
             user = ("-c", "user.name=test", "-c", "user.email=test@example.com")
             for command in (
                 ("init", "-q", "-b", ref),

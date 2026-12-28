@@ -791,7 +791,9 @@ CONFIG_SCHEMA = (
     .extend(
         {
             cv.Optional("integration_raw_diagnostics", default=False): cv.boolean,
-            cv.Optional("integration_writes", default="none"): cv.one_of("none", "level_and_temperature"),
+            cv.Optional("integration_writes", default="none"): cv.one_of(
+                "none", "level_and_temperature"
+            ),
             cv.Optional(CONF_PROXY_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_TAP_UART_ID): cv.use_id(uart.UARTComponent),
             cv.Optional(CONF_CLIMATE_TEMPERATURE_SOURCE, default="supply_air"): cv.one_of(
@@ -933,7 +935,8 @@ async def to_code(config):
         cg.add_define("USE_COMFOAIR_ACCESSORIES")
     var = cg.new_Pvariable(config[CONF_ID])
     cg.add(var.set_integration_raw_diagnostics(config["integration_raw_diagnostics"]))
-    cg.add(var.set_integration_basic_writes(config["integration_writes"] == "level_and_temperature"))
+    basic_writes = config["integration_writes"] == "level_and_temperature"
+    cg.add(var.set_integration_basic_writes(basic_writes))
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)
     await climate.register_climate(var, config)

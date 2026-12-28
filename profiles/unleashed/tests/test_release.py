@@ -8,6 +8,8 @@ UPSTREAM = PROFILE.parents[1]
 
 
 class ReleaseIntegrationTests(unittest.TestCase):
+    """There is no second publishing mechanism in the integration snapshot."""
+
     def test_one_release_owner(self):
         """Keep a single publication workflow, independent of the historical fork tag."""
         self.assertFalse((PROFILE / ".github/workflows").exists())

@@ -85,22 +85,6 @@ class ConfigTests(unittest.TestCase):
                 generated += (source / "esphome/core/defines.h").read_text()
             return result, generated
 
-    def test_integration_write_guard(self):
-        for mode, value in ((None, "false"), ("level_and_temperature", "true")):
-            options = {} if mode is None else {"integration_writes": mode}
-            result, generated = self.run_config(entities=options, generate=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"set_integration_basic_writes({value})", generated)
-        result, _ = self.run_config(
-            second=("proxy_uart", {}), entities={"integration_writes": "level_and_temperature"}
-        )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("may not originate control writes", result.stderr + result.stdout)
-        for rejected in ("full", "installer", "all", True):
-            with self.subTest(rejected=rejected):
-                result, _ = self.run_config(entities={"integration_writes": rejected})
-                self.assertNotEqual(result.returncode, 0)
-
     def test_minimal_without_size_select(self):
         """Issue #97: an omitted select must not create an entity."""
         result, generated = self.run_config(generate=True)
@@ -750,7 +734,9 @@ class DocumentationTests(unittest.TestCase):
         options = [key for keys in ALL_ENTITIES.values() for key in keys]
         self.assertEqual(sorted(listed), sorted(options))
         self.assertIn(f"There are {len(options)} options", page)
-        self.assertIn(f"{len(options)} options, see [the list]", (ROOT / "REFERENCE.md").read_text())
+        self.assertIn(
+            f"{len(options)} options, see [the list]", (ROOT / "REFERENCE.md").read_text()
+        )
 
 
 class AccessoryTests(unittest.TestCase):
@@ -787,6 +773,28 @@ class AccessoryTests(unittest.TestCase):
         validated = yaml.safe_load(result.stdout)["comfoair"]
         self.assertEqual([validated[key]["min_value"] for key in ewt], limits["minimum"])
         self.assertEqual([validated[key]["max_value"] for key in ewt], limits["maximum"])
+
+
+
+class IntegrationPolicyTests(unittest.TestCase):
+    """Review-profile-specific checks, independent of the historical config suite."""
+
+    def test_integration_write_guard(self):
+        """Only explicit basic control on a direct bus is accepted."""
+        for mode, value in ((None, "false"), ("level_and_temperature", "true")):
+            options = {} if mode is None else {"integration_writes": mode}
+            result, generated = ConfigTests().run_config(entities=options, generate=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"set_integration_basic_writes({value})", generated)
+        result, _ = ConfigTests().run_config(
+            second=("proxy_uart", {}), entities={"integration_writes": "level_and_temperature"}
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("may not originate control writes", result.stderr + result.stdout)
+        for rejected in ("full", "installer", "all", True):
+            with self.subTest(rejected=rejected):
+                result, _ = ConfigTests().run_config(entities={"integration_writes": rejected})
+                self.assertNotEqual(result.returncode, 0)
 
 
 if __name__ == "__main__":
