@@ -326,7 +326,9 @@ A live estimate expires on each input's own age even during proxy traffic.
 As with other entities, an `on_value` automation may explicitly request a
 write; those requests are queued while the estimate is being published after
 serial forwarding, and a slow callback cannot consume the existing display
-ACK opportunity.
+ACK opportunity. If a callback delays receiving an in-flight reply, already
+buffered serial bytes get one read opportunity before transaction timeout;
+the timeout is unchanged when no reply has arrived.
 
 To expose the installer-size select explicitly:
 

@@ -360,15 +360,21 @@ public:
 
     if (this->has_proxy_uart_)
     {
+      // A synchronous efficiency callback may have occupied this loop while
+      // an in-flight reply arrived. Give already-buffered RX one normal read
+      // before releasing its owner; no extra grace when nothing has arrived.
+      const bool buffered_after_callback = this->efficiency_resume_rx_ && this->available() != 0;
+      this->efficiency_resume_rx_ = false;
       // A partial unit frame blocks the bus (see try_acquire_bus_), so drop it
       // when the transaction times out or when the unit stops sending mid-frame.
-      if (this->bus_owner_ != BusOwner::IDLE && (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
+      if (!buffered_after_callback && this->bus_owner_ != BusOwner::IDLE &&
+          (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
       {
         ESP_LOGW(TAG, "Unit bus transaction timeout (owner=%u), releasing", static_cast<unsigned>(this->bus_owner_));
         this->caRxIdx_u8 = 0;
         this->release_bus_();
       }
-      else if (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
+      else if (!buffered_after_callback && this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
                (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS)
       {
         ESP_LOGW(TAG, "Dropping incomplete unit frame (%u bytes)", this->caRxIdx_u8);
@@ -1681,9 +1687,12 @@ protected:
     // Finish receive/forwarding first, then defer any user callback's ESP
     // write through the existing control queue, never changing RX ownership.
     const bool awaiting_ack = this->in_display_quiet_window_();
+    const bool rx_in_progress = this->has_proxy_uart_ && (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0);
     this->efficiency_publishing_ = true;
     this->update_efficiencies_(now, temperature_update);
     this->efficiency_publishing_ = false;
+    if (rx_in_progress && millis() != now)
+      this->efficiency_resume_rx_ = true;
     // A user callback could exceed the quiet window. Give the panel its
     // normal ACK opportunity after returning instead of racing that ACK.
     if (awaiting_ack && !this->in_display_quiet_window_())
@@ -2330,6 +2339,7 @@ protected:
   bool efficiency_update_pending_{false};
   bool efficiency_temperature_pending_{false};
   bool efficiency_publishing_{false};
+  bool efficiency_resume_rx_{false};
 
 public:
   binary_sensor::BinarySensor *connected{nullptr};

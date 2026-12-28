@@ -293,3 +293,137 @@ inline void efficiencies_expire_during_busy_proxy()
   CHECK(callbacks == 1 && fixture.component.queued_command_count_ == 1);
   CHECK(fixture.uart.output == request && panel.output.empty());
 }
+
+inline void efficiencies_slow_busy_callback_never_loses_buffered_reply()
+{
+  // Exercise an actual response arriving during the slow NaN callback, a
+  // genuinely missing response, plus malformed and partial buffered data.
+  enum Reply
+  {
+    MISSING,
+    VALID,
+    DAMAGED,
+    PARTIAL
+  };
+  for (auto response : {MISSING, VALID, DAMAGED, PARTIAL})
+  {
+    EfficiencyFixture fixture;
+    fixture.all_inputs();
+    fixture.valid();
+    TestUART panel;
+    fixture.component.set_proxy_uart_component(&panel);
+    fixture.uart.output.clear();
+    test_clock::advance(31000);
+    const auto request = wire_frame(CMD_GET_TEMPERATURES, {});
+    const auto reply = wire_frame(RES_GET_TEMPERATURES, {80, 60, 77, 80, 64, 0x0F, 0, 0, 0});
+    bool called = false;
+    fixture.exhaust.add_on_state_callback(
+        [&](float value)
+        {
+          CHECK(std::isnan(value));
+          if (called)
+            return;
+          called = true;
+          CHECK(fixture.uart.output == request && panel.output.empty());
+          test_clock::advance(650);
+          fixture.component.set_level(2);
+          CHECK(fixture.uart.output == request);
+        });
+    receive(fixture.component, panel, request);
+    fixture.invalid();
+    CHECK(called && fixture.component.queued_command_count_ == 1);
+
+    const auto control = wire_frame(CMD_SET_LEVEL, {2});
+    auto expected = request;
+
+    // Data arriving during the 650 ms callback is already in the RX queue
+    // when the next loop runs. Preserve ownership until it gets one read.
+    if (response == VALID)
+    {
+      fixture.uart.input.assign(reply.begin(), reply.end());
+      fixture.component.loop();
+      CHECK(panel.output == reply && fixture.uart.output == request);
+      CHECK(fixture.component.queued_command_count_ == 1);
+      receive(fixture.component, panel, wire_ack);
+      expected.insert(expected.end(), wire_ack.begin(), wire_ack.end());
+      CHECK(fixture.uart.output == expected);
+      fixture.component.loop();
+    }
+    else if (response == DAMAGED)
+    {
+      auto damaged = reply;
+      damaged[damaged.size() - 3] ^= 0x40;
+      fixture.uart.input.assign(damaged.begin(), damaged.end());
+      fixture.component.loop();
+      CHECK(panel.output.empty() && fixture.uart.output == request);
+      fixture.component.loop();
+    }
+    else if (response == PARTIAL)
+    {
+      fixture.uart.input.assign(reply.begin(), reply.begin() + 3);
+      fixture.component.loop();
+      CHECK(fixture.component.caRxIdx_u8 != 0 && panel.output.empty() && fixture.uart.output == request);
+      // One grace read, not indefinite extension of a broken transaction.
+      fixture.component.loop();
+      CHECK(fixture.component.caRxIdx_u8 == 0);
+    }
+    else
+      fixture.component.loop(); // missing reply: ordinary timeout applies
+
+    expected.insert(expected.end(), control.begin(), control.end());
+    CHECK(fixture.uart.output == expected && fixture.component.queued_command_count_ == 0);
+  }
+  // An unsolicited frame already partially received before the callback
+  // likewise gets to complete when its continuation is buffered.
+  {
+    EfficiencyFixture partial;
+    partial.all_inputs();
+    TestUART panel;
+    partial.component.set_proxy_uart_component(&panel);
+    partial.uart.output.clear();
+    test_clock::advance(31000);
+    const auto reply = wire_frame(RES_GET_TEMPERATURES, {80, 60, 77, 80, 64, 0x0F, 0, 0, 0});
+    bool called = false;
+    partial.exhaust.add_on_state_callback(
+        [&](float value)
+        {
+          CHECK(std::isnan(value));
+          if (called)
+            return;
+          called = true;
+          test_clock::advance(650);
+          partial.component.set_level(2);
+        });
+    receive(partial.component, partial.uart, {reply.begin(), reply.begin() + 3});
+    CHECK(called && partial.component.caRxIdx_u8 != 0 && partial.uart.output.empty());
+    receive(partial.component, partial.uart, {reply.begin() + 3, reply.end()});
+    CHECK(panel.output == reply && partial.uart.output.empty() && partial.component.queued_command_count_ == 1);
+    receive(partial.component, panel, wire_ack);
+    CHECK(partial.uart.output == wire_ack);
+    partial.component.loop();
+    auto expected = wire_ack;
+    const auto control = wire_frame(CMD_SET_LEVEL, {2});
+    expected.insert(expected.end(), control.begin(), control.end());
+    CHECK(partial.uart.output == expected);
+  }
+
+  // Existing queued-control expiry is unchanged by the observer callback.
+  EfficiencyFixture fixture;
+  fixture.all_inputs();
+  TestUART panel;
+  fixture.component.set_proxy_uart_component(&panel);
+  fixture.uart.output.clear();
+  test_clock::advance(31000);
+  const auto request = wire_frame(CMD_GET_TEMPERATURES, {});
+  fixture.exhaust.add_on_state_callback(
+      [&](float value)
+      {
+        CHECK(std::isnan(value));
+        fixture.component.set_level(2);
+        test_clock::advance(5001);
+      });
+  receive(fixture.component, panel, request);
+  CHECK(fixture.component.queued_command_count_ == 1);
+  fixture.component.loop();
+  CHECK(fixture.uart.output == request && fixture.component.queued_command_count_ == 0);
+}

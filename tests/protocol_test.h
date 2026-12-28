@@ -88,6 +88,8 @@ inline void run_protocol_tests()
   run_case("efficiency handles clock wrap without changing polls", efficiencies_clock_wrap_and_poll_schedule);
   run_case("efficiency callbacks cannot race a mirrored reply ACK", efficiencies_proxy_callbacks_preserve_ack);
   run_case("efficiency expires while proxy transaction remains active", efficiencies_expire_during_busy_proxy);
+  run_case("efficiency slow callback preserves already-buffered proxy reply",
+           efficiencies_slow_busy_callback_never_loses_buffered_reply);
   run_case("decoder reads hours", decoder_reads_hours);
   run_case("decoder reads preheating and frost", decoder_reads_preheating_and_frost);
   run_case("decoder reads delays", decoder_reads_delays);
