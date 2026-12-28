@@ -3,6 +3,7 @@
 #include "protocol_ccease.h"
 #include "protocol_controls.h"
 #include "protocol_decoders.h"
+#include "protocol_efficiencies.h"
 #include "protocol_frames.h"
 #include "protocol_proxy.h"
 
@@ -81,6 +82,12 @@ inline void run_protocol_tests()
   run_case("decoder reads faults and filter status", decoder_reads_faults_and_filter_status);
   run_case("decoder resets and polls faults", decoder_resets_and_polls_faults);
   run_case("decoder reads function bits", decoder_reads_function_bits);
+  run_case("efficiency waits for all required observations", efficiencies_requires_all_inputs);
+  run_case("efficiency rejects invalid values and unsafe operating states", efficiencies_rejects_bad_inputs);
+  run_case("efficiency expires each independent input", efficiencies_expires_each_input);
+  run_case("efficiency handles clock wrap without changing polls", efficiencies_clock_wrap_and_poll_schedule);
+  run_case("efficiency callbacks cannot race a mirrored reply ACK", efficiencies_proxy_callbacks_preserve_ack);
+  run_case("efficiency expires while proxy transaction remains active", efficiencies_expire_during_busy_proxy);
   run_case("decoder reads hours", decoder_reads_hours);
   run_case("decoder reads preheating and frost", decoder_reads_preheating_and_frost);
   run_case("decoder reads delays", decoder_reads_delays);

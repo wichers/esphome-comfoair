@@ -294,6 +294,40 @@ Sustained continuous panel/ESP traffic or an unfinished panel frame may
 postpone publication indefinitely; pending snapshots are coalesced to the
 latest valid reply, not replayed as a history of ESPHome events.
 
+### Optional heat-recovery temperature estimates
+
+```yaml
+# Under comfoair:
+heat_recovery_efficiency:
+  name: Exhaust-side temperature efficiency
+supply_air_efficiency:
+  name: Supply-side temperature efficiency
+```
+
+These **estimates**, adapted from the same GPL-3.0 fork, are percentages
+calculated from the presence-confirmed outside (T1), supply (T2), return
+(T3), and exhaust (T4) temperatures. The exhaust-side ratio is
+`(T3 - T4) / (T3 - T1)`; the supply-side ratio is
+`(T2 - T1) / (T3 - T1)`. Reporting requires a heating difference of at least
+5 °C, both fans confirmed running, a confirmed closed bypass, inactive frost
+protection and preheating, and valid temperatures. Every input must be
+independently refreshed within 30 seconds (or your shorter communication
+timeout). Missing/implausible inputs or ratios outside 0–100% give an unknown
+value; they are never clipped to 100%.
+
+These are not a measured energy balance, heat output or rated efficiency.
+Airflows, sensor calibration, postheaters, and duct losses can affect the
+ratios. They are intended as passive diagnostics, not inputs to automatic
+control. They do not add polls: keep at least one of the existing fan speed
+or RPM entities and one of the existing valve/preheater or bypass motor-current
+entities configured to receive the required periodic fan and valve replies.
+The temperature and frost-status queries are already periodic.
+A live estimate expires on each input's own age even during proxy traffic.
+As with other entities, an `on_value` automation may explicitly request a
+write; those requests are queued while the estimate is being published after
+serial forwarding, and a slow callback cannot consume the existing display
+ACK opportunity.
+
 To expose the installer-size select explicitly:
 
 ```yaml

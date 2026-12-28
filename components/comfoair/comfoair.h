@@ -385,6 +385,7 @@ public:
     this->publish_display_();
 #endif
     this->publish_observed_diagnostics_();
+    this->publish_efficiencies_();
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -906,6 +907,15 @@ protected:
       break;
     case RES_GET_FAN_STATUS:
     {
+      if (this->efficiency_enabled_())
+      {
+        const uint16_t supply_period = static_cast<uint16_t>(msg_data[2] << 8 | msg_data[3]);
+        const uint16_t exhaust_period = static_cast<uint16_t>(msg_data[4] << 8 | msg_data[5]);
+        this->efficiency_fans_.confirmed = msg_data[0] > 0 && msg_data[0] <= 100 && msg_data[1] > 0 &&
+                                           msg_data[1] <= 100 && supply_period != 0 && supply_period != 0xFFFF &&
+                                           exhaust_period != 0 && exhaust_period != 0xFFFF;
+        this->efficiency_fans_.received_at = millis();
+      }
       if (intake_fan_speed != nullptr)
       {
         intake_fan_speed->publish_state(msg_data[0]);
@@ -930,6 +940,11 @@ protected:
     {
       // 0xFF means unknown, not fully open.
       const uint8_t bypass = msg_data[0];
+      if (this->efficiency_enabled_())
+      {
+        this->efficiency_bypass_.confirmed = bypass == 0;
+        this->efficiency_bypass_.received_at = millis();
+      }
       if (bypass_valve != nullptr)
       {
         bypass_valve->publish_state(bypass == 0xFF ? NAN : bypass);
@@ -1086,6 +1101,10 @@ protected:
 
       publish_state();
 
+      // A newer report of an inactive/unknown supply fan vetoes earlier tachometer data.
+      if (this->efficiency_enabled_() && msg_data[9] != 1)
+        this->efficiency_fans_.confirmed = false;
+
       // Supply air fan active (1 = active / 0 = inactive)
       if (supply_fan_active != nullptr)
       {
@@ -1119,6 +1138,18 @@ protected:
     }
     case RES_GET_TEMPERATURES:
     {
+      if (this->efficiency_enabled_())
+      {
+        // Use the presence-bearing D2 reply, not the four unqualified values in 0x10.
+        this->efficiency_temperature_mask_ = msg_data[5] & 0x0F;
+        this->efficiency_temperatures_at_ = millis();
+        for (uint8_t i = 0; i < 4; i++)
+        {
+          this->efficiency_temperatures_[i] = msg_data[1 + i];
+          if (msg_data[1 + i] == 0xFF)
+            this->efficiency_temperature_mask_ &= ~(1u << i);
+        }
+      }
       // comfort temperature
       target_temperature = (float)msg_data[0] / 2.0f - 20.0f;
 
@@ -1374,6 +1405,12 @@ protected:
     }
     case RES_GET_PREHEATING_STATUS:
     {
+      if (this->efficiency_enabled_())
+      {
+        // Only a confirmed inactive frost guard and preheater are usable.
+        this->efficiency_frost_clear_.confirmed = msg_data[1] == 0 && msg_data[2] == 0;
+        this->efficiency_frost_clear_.received_at = millis();
+      }
       if (preheating_valve != nullptr)
       {
         std::string name_preheating_valve;
@@ -1484,6 +1521,11 @@ protected:
     }
     this->last_valid_response_ = millis();
     this->has_valid_response_ = true;
+    if (this->efficiency_enabled_())
+    {
+      this->efficiency_update_pending_ = true;
+      this->efficiency_temperature_pending_ |= msg_command_u8 == RES_GET_TEMPERATURES;
+    }
     return true;
   }
 
@@ -1607,6 +1649,93 @@ protected:
         if (entries[i] != nullptr)
           entries[i]->publish_state(decode_fault_entry_(this->diagnostic_faults_, length, i + 1));
     }
+  }
+
+  // Temperature-ratio estimates inspired by Juxi98/comfoair-unleashed
+  // (GPL-3.0). Inputs are independent observations from already-scheduled replies.
+  struct EfficiencyConfirmation
+  {
+    uint32_t received_at{0};
+    bool confirmed{false};
+  };
+
+  bool efficiency_enabled_() const
+  {
+    return this->heat_recovery_efficiency != nullptr || this->supply_air_efficiency != nullptr;
+  }
+
+  void publish_efficiencies_()
+  {
+    if (!this->efficiency_enabled_())
+      return;
+    const uint32_t now = millis();
+    if (!this->efficiency_update_pending_ && now - this->efficiency_evaluated_at_ < 1000)
+      return;
+    this->efficiency_evaluated_at_ = now;
+    this->efficiency_update_pending_ = false;
+    const bool temperature_update = this->efficiency_temperature_pending_;
+    this->efficiency_temperature_pending_ = false;
+
+    // Unlike the last-known version/history snapshots, a live numeric
+    // estimate must expire even if continuous proxy traffic keeps it busy.
+    // Finish receive/forwarding first, then defer any user callback's ESP
+    // write through the existing control queue, never changing RX ownership.
+    const bool awaiting_ack = this->in_display_quiet_window_();
+    this->efficiency_publishing_ = true;
+    this->update_efficiencies_(now, temperature_update);
+    this->efficiency_publishing_ = false;
+    // A user callback could exceed the quiet window. Give the panel its
+    // normal ACK opportunity after returning instead of racing that ACK.
+    if (awaiting_ack && !this->in_display_quiet_window_())
+    {
+      const uint32_t resumed_at = millis();
+      this->last_display_frame_ = resumed_at != 0 ? resumed_at : UINT32_MAX;
+    }
+  }
+
+  void update_efficiencies_(uint32_t now, bool temperature_update)
+  {
+    // Default sweep is 20-22 s; bound each input to one sweep plus modest
+    // tolerance, or the user's shorter communication timeout. Unsigned ages
+    // also work across millis() wrap; expiration clears the validity flags.
+    const uint32_t max_age = std::min<uint32_t>(30000, this->communication_timeout_);
+    EfficiencyConfirmation *checks[] = {&this->efficiency_fans_, &this->efficiency_bypass_,
+                                        &this->efficiency_frost_clear_};
+    bool valid = true;
+    for (auto *check : checks)
+    {
+      if (now - check->received_at > max_age)
+        check->confirmed = false;
+      valid &= check->confirmed;
+    }
+    if (now - this->efficiency_temperatures_at_ > max_age)
+      this->efficiency_temperature_mask_ = 0;
+
+    // D2 temperatures are all in the same frame and have 0.5 C increments.
+    // The offsets cancel in each difference. Do not clamp an implausible
+    // ratio or let a too-small/reversed temperature delta look meaningful.
+    const uint8_t *t = this->efficiency_temperatures_;
+    const int delta = int(t[2]) - int(t[0]);
+    valid &= (this->efficiency_temperature_mask_ & 0x05) == 0x05 && delta >= 10;
+    auto estimate = [&](uint8_t presence, int change)
+    {
+      if (!valid || (this->efficiency_temperature_mask_ & presence) == 0 || change < 0 || change > delta)
+        return NAN;
+      return 100.0f * change / delta;
+    };
+
+    auto publish = [&](sensor::Sensor *sensor, float value)
+    {
+      if (sensor == nullptr)
+        return;
+      const float previous = sensor->get_raw_state();
+      if (temperature_update || (!std::isnan(value) && value != previous) ||
+          (std::isnan(value) && !std::isnan(previous)))
+        sensor->publish_state(value);
+    };
+
+    publish(this->heat_recovery_efficiency, estimate(0x08, int(t[2]) - int(t[3])));
+    publish(this->supply_air_efficiency, estimate(0x02, int(t[1]) - int(t[0])));
   }
 
   template <size_t N> void cache_version_(uint8_t (&version)[N], const uint8_t *data, uint8_t length, bool has_beta)
@@ -1929,7 +2058,8 @@ protected:
   {
     if (!this->has_proxy_uart_)
       return true;
-    if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0)
+    if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 ||
+        (who == BusOwner::ESP && this->efficiency_publishing_))
       return false;
     this->bus_owner_ = who;
     this->bus_busy_since_ = millis();
@@ -2192,6 +2322,15 @@ protected:
   uint8_t diagnostic_faults_length_{0};
   uint8_t diagnostic_faults_[17]{};
 
+  EfficiencyConfirmation efficiency_fans_, efficiency_bypass_, efficiency_frost_clear_;
+  uint32_t efficiency_temperatures_at_{0};
+  uint8_t efficiency_temperature_mask_{0};
+  uint8_t efficiency_temperatures_[4]{};
+  uint32_t efficiency_evaluated_at_{0};
+  bool efficiency_update_pending_{false};
+  bool efficiency_temperature_pending_{false};
+  bool efficiency_publishing_{false};
+
 public:
   binary_sensor::BinarySensor *connected{nullptr};
   sensor::Sensor *response_age{nullptr};
@@ -2219,6 +2358,8 @@ public:
   sensor::Sensor *supply_air_temperature{nullptr};
   sensor::Sensor *return_air_temperature{nullptr};
   sensor::Sensor *exhaust_air_temperature{nullptr};
+  sensor::Sensor *heat_recovery_efficiency{nullptr};
+  sensor::Sensor *supply_air_efficiency{nullptr};
   sensor::Sensor *enthalpy_temperature{nullptr};
   sensor::Sensor *ewt_temperature{nullptr};
   sensor::Sensor *reheating_temperature{nullptr};
@@ -2371,6 +2512,8 @@ public:
   {
     this->exhaust_air_temperature = exhaust_air_temperature;
   };
+  void set_heat_recovery_efficiency(sensor::Sensor *sensor) { this->heat_recovery_efficiency = sensor; }
+  void set_supply_air_efficiency(sensor::Sensor *sensor) { this->supply_air_efficiency = sensor; }
   void set_enthalpy_temperature(sensor::Sensor *enthalpy_temperature)
   {
     this->enthalpy_temperature = enthalpy_temperature;
