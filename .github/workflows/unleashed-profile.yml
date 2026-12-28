@@ -1,0 +1,69 @@
+name: Unleashed integration profile
+on:
+  pull_request:
+    paths:
+      - "profiles/unleashed/**"
+      - "components/comfoair/**"
+      - "doc/integration-options.md"
+      - "tools/integration_inventory.py"
+      - ".github/workflows/unleashed-profile.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        esphome: ["2026.10.0", "2026.11.0", "2026.12.1"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "esphome==${{ matrix.esphome }}"
+      - run: python tools/integration_inventory.py --check
+      - working-directory: profiles/unleashed
+        run: python -m unittest discover -s tests -v
+      - working-directory: profiles/unleashed
+        run: |
+          for target in minimal esp32 esp32-s3 esp32-arduino esp8266; do
+            esphome config "tests/${target}.yaml" >/dev/null
+          done
+  fake-uart:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: profiles/unleashed
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install esphome==2026.10.0
+      - run: esphome compile tests/protocol.yaml
+      - run: tests/.esphome/build/comfoair-protocol/.pioenvs/comfoair-protocol/program
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1
+  embedded-compile:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [minimal, esp32, esp32-arduino, esp32-s3, esp8266]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/esphome
+          key: ${{ runner.os }}-unleashed-2026.12.1-${{ matrix.target }}-${{ hashFiles('profiles/unleashed/components/**', 'profiles/unleashed/tests/*.yaml') }}
+      - run: python -m pip install esphome==2026.12.1
+      - working-directory: profiles/unleashed
+        run: esphome compile tests/${{ matrix.target }}.yaml

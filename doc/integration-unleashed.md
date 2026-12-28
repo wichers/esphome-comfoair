@@ -30,7 +30,7 @@ service semantics. In particular:
 | Ordinary ventilation/temperature control | Stable production path unchanged; opt-in narrowly scoped levels 1–4 and comfort 12–29 °C in the integration profile | Verify exact reply, accepted payload and operator priority on each device/panel |
 | Boost, Auto, fan balance, simulated keys, panel lock/INIT and installer/reset modes | Complete fork implementation available in the fake UART lab; no physical write path through the integration profile | Current and fresh panel state, never blind retries, reversible safe stops. Do not infer restored fan settings or apply defaults after reboot |
 | Timing, retries, bus arbitration | Both implementations and fixtures available for comparison | Reconcile `0x35/0x37` reply matching, panel timeouts/callback ordering and queued calibration against captures before replacing any stable transport |
-| Build/release | Original release process, examples and supported ESPHome lines unchanged | One stable release/version only. Nested original workflows are historical fixtures, not GitHub workflows |
+| Build/release | Original release process, examples and supported ESPHome lines unchanged | One stable release/version only. The independent fork release workflows were intentionally not adopted; see the original Git parent |
 
 ## Model evidence
 

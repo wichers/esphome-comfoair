@@ -745,7 +745,7 @@ class DocumentationTests(unittest.TestCase):
         options = [key for keys in ALL_ENTITIES.values() for key in keys]
         self.assertEqual(sorted(listed), sorted(options))
         self.assertIn(f"There are {len(options)} options", page)
-        self.assertIn(f"{len(options)} options, see [the list]", (ROOT / "README.md").read_text())
+        self.assertIn(f"{len(options)} options, see [the list]", (ROOT / "REFERENCE.md").read_text())
 
 
 class AccessoryTests(unittest.TestCase):
