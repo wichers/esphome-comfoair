@@ -298,8 +298,8 @@ latest valid reply, not replayed as a history of ESPHome events.
 
 These two optional observations are present in the merged source but remain
 **experimental**. They have been tested with synthetic UART fixtures; the
-N930 direct-UART test left both unconfigured. Do not enable them on a live
-unit until the
+WHR 930 direct-UART test left both unconfigured. Do not enable them on
+a live unit until the
 [physical promotion gates](doc/integration-unleashed.md#experimental-temperature-ratios)
 have been met for that model and connection. Existing configurations remain
 unchanged when neither entity is configured.
