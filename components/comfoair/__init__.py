@@ -59,6 +59,8 @@ AUTO_LOAD = ["sensor", "climate", "binary_sensor", "text_sensor", "select", "num
 CONF_HUB_ID = "comfoair"
 CONF_PROXY_UART_ID = "proxy_uart"
 CONF_CONNECTED = "connected"
+CONF_CC_EASE_DISPLAY = "cc_ease_display"
+CONF_CC_EASE_DISPLAY_RAW = "cc_ease_display_raw"
 CONF_RESPONSE_AGE = "response_age"
 CONF_COMPONENT_VERSION = "component_version"
 CONF_COMMUNICATION_TIMEOUT = "communication_timeout"
@@ -250,6 +252,8 @@ helper_comfoair = {
         CONF_P97_ACTIVE,
     ],
     "text_sensor": [
+        CONF_CC_EASE_DISPLAY,
+        CONF_CC_EASE_DISPLAY_RAW,
         CONF_COMPONENT_VERSION,
         CONF_TYPE,
         CONF_SIZE,
@@ -369,6 +373,12 @@ comfoair_sensors_schemas = cv.Schema(
             unit_of_measurement=UNIT_SECOND,
             accuracy_decimals=1,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_CC_EASE_DISPLAY): text_sensor.text_sensor_schema(
+            icon="mdi:monitor", entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_CC_EASE_DISPLAY_RAW): text_sensor.text_sensor_schema(
+            icon="mdi:code-array", entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
         cv.Optional(CONF_COMPONENT_VERSION): text_sensor.text_sensor_schema(
             icon=ICON_INFORMATION,
@@ -632,6 +642,8 @@ async def to_code(config):
     await climate.register_climate(var, config)
     cg.add(var.set_climate_use_supply_air(config[CONF_CLIMATE_TEMPERATURE_SOURCE] == "supply_air"))
     cg.add(var.set_communication_timeout(config[CONF_COMMUNICATION_TIMEOUT].total_milliseconds))
+    if CONF_CC_EASE_DISPLAY in config or CONF_CC_EASE_DISPLAY_RAW in config:
+        cg.add_define("USE_COMFOAIR_CC_EASE_DISPLAY")
     paren = await cg.get_variable(config[CONF_UART_ID])
     cg.add(var.set_uart_component(paren))
     if CONF_PROXY_UART_ID in config:

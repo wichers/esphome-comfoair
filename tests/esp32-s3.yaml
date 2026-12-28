@@ -20,6 +20,10 @@ comfoair:
   id: comfoair_id
   name: ComfoAir
   uart_id: uart_bus
+  cc_ease_display_raw:
+    name: CC Ease raw display
+  cc_ease_display:
+    name: CC Ease display
   component_version:
     name: ComfoAir Component Version
   size_select:

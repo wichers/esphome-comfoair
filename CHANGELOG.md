@@ -5,6 +5,13 @@ component changes; ESPHome itself has a separate version.
 
 ## [Unreleased]
 
+### Added
+
+- Two optional CC Ease diagnostic text sensors: `cc_ease_display_raw` (ten bytes
+  in hex) and `cc_ease_display` (readable display). Adapted from Juxi98's GPL-3.0
+  decoder, using ChristianGue's recorded CA350 Lux payload (#113). No change to
+  the default firmware's polling, display proxy or Home Assistant entities.
+
 ## [1.2.1]
 
 ### Added

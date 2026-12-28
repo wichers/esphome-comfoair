@@ -12,6 +12,9 @@
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
 #include "registers.h"
+#ifdef USE_COMFOAIR_CC_EASE_DISPLAY
+#include "cc_ease_display.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -376,6 +379,10 @@ public:
     }
 
     this->service_rx_(*this, this->caRxBuffer_au8, &this->caRxIdx_u8, false);
+#ifdef USE_COMFOAIR_CC_EASE_DISPLAY
+    // Finish forwarding before publishing sensor callbacks.
+    this->publish_display_();
+#endif
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -1944,6 +1951,18 @@ protected:
           if (this->bus_owner_ == BusOwner::ESP || !this->has_proxy_uart_)
             this->txACK_();
           this->parseRxMessage_(buf);
+#ifdef USE_COMFOAIR_CC_EASE_DISPLAY
+          // Unit RX only, already unescaped/checksummed. Do not treat this
+          // passive observation as a poll response or change connection health.
+          if ((this->display_raw_ || this->display_text_) && buf[0] == 0 && buf[1] == RES_GET_CC_EASE_PARAMETERS &&
+              buf[2] == cc_ease::DISPLAY_SIZE &&
+              (!this->display_seen_ || memcmp(this->display_data_, buf + 3, cc_ease::DISPLAY_SIZE) != 0))
+          {
+            memcpy(this->display_data_, buf + 3, cc_ease::DISPLAY_SIZE);
+            this->display_seen_ = true;
+            this->display_pending_ = true;
+          }
+#endif
           if (this->has_proxy_uart_ && this->bus_owner_ != BusOwner::ESP)
           {
             this->txMessageTo_(this->uart_proxy_, buf);
@@ -2011,6 +2030,41 @@ protected:
   uint8_t current_unit_size_{0};
   ComfoAirSizeSelect *size_select_{nullptr};
   text_sensor::TextSensor *component_version_{nullptr};
+#ifdef USE_COMFOAIR_CC_EASE_DISPLAY
+  text_sensor::TextSensor *display_raw_{nullptr};
+  text_sensor::TextSensor *display_text_{nullptr};
+  uint8_t display_data_[cc_ease::DISPLAY_SIZE]{};
+  bool display_seen_{false};
+  bool display_pending_{false};
+
+  void publish_display_()
+  {
+    if (!this->display_pending_)
+      return;
+    // ESPHome on_value callbacks run synchronously. A slow callback must
+    // not consume the panel ACK opportunity or overlap an unfinished frame.
+    if (this->has_proxy_uart_ &&
+        (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 || this->proxy_rx_idx_ != 0 ||
+         this->proxy_msg_pending_ || this->in_display_quiet_window_() || this->uart_proxy_.available() != 0))
+      return;
+    this->display_pending_ = false;
+    if (this->display_raw_ != nullptr)
+    {
+      char text[cc_ease::DISPLAY_SIZE * 2 + 1];
+      cc_ease::raw_hex(this->display_data_, text);
+      this->display_raw_->publish_state(text);
+    }
+    if (this->display_text_ != nullptr)
+    {
+      char text[256];
+      cc_ease::TextWriter writer(text);
+      cc_ease::describe_display(this->display_data_, writer);
+      // The blinking colon changes the raw frame, but not the readable time.
+      if (!this->display_text_->has_state() || this->display_text_->get_raw_state() != text)
+        this->display_text_->publish_state(text);
+    }
+  }
+#endif
 
   uint8_t bootloader_version_[13]{0};
   uint8_t firmware_version_[13]{0};
@@ -2111,6 +2165,10 @@ public:
 
   // public functions
 
+#ifdef USE_COMFOAIR_CC_EASE_DISPLAY
+  void set_cc_ease_display_raw(text_sensor::TextSensor *sensor) { this->display_raw_ = sensor; }
+  void set_cc_ease_display(text_sensor::TextSensor *sensor) { this->display_text_ = sensor; }
+#endif
   void set_component_version(text_sensor::TextSensor *version) { this->component_version_ = version; }
   void set_type(text_sensor::TextSensor *type) { this->type = type; };
   void set_size(text_sensor::TextSensor *size) { this->size = size; };

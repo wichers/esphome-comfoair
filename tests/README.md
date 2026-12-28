@@ -44,6 +44,16 @@ matching; a third case checks exact forwarding of ten display-like bytes,
 including an escaped `0x07`, in a synthetic `0x3C` frame. See the [hardware capture checklist](../doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified)
 for what would confirm the exchange on a real unit.
 
+The normal native run also checks a captured CA350 Lux display payload
+and a synthetic minute change, a blinking colon, unknown and blank segments,
+invalid lengths and checksum, wrong UART direction, and unchanged forwarding.
+Both optional entities are checked through generated ESPHome registration;
+config tests keep the minimal and single-sensor cases separate. Multiple frames
+in one loop produce the latest display state, not a frame-by-frame recording.
+The synchronous `on_value` callback test waits for a complete panel ACK,
+including a split ACK that crosses the quiet-window timeout. Even a slow
+650 ms automation from either sensor cannot send a control ahead of the ACK.
+
 ## What runs and what it proves
 
 | Tests | Contract |
