@@ -837,6 +837,11 @@ validate_tap_uart = uart.final_validate_device_schema(
 
 def final_validate(config):
     """The unit, display and tap UARTs need 9600 8N1 and must differ."""
+    if CONF_PROXY_UART_ID in config and config["integration_writes"] != "none":
+        raise cv.Invalid(
+            "The experimental proxy may not originate control writes; use the stable driver",
+            path=["integration_writes"],
+        )
     if CONF_PROXY_UART_ID in config and CONF_TAP_UART_ID in config:
         raise cv.Invalid(
             f"{CONF_TAP_UART_ID} is not needed with {CONF_PROXY_UART_ID}, "

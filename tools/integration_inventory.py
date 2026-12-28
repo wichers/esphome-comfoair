@@ -22,7 +22,7 @@ def gate(key, kind):
         return "Raw diagnostics opt-in; read-all actively polls"
     if kind in {"sensor", "binary_sensor", "text_sensor"}:
         return "Observation; model evidence required"
-    if key == "comfort_temperature":
+    if key == "comfort_temperature_number":
         return "Basic write opt-in (12–29 °C)"
     return "Full write behavior in fake UART only"
 

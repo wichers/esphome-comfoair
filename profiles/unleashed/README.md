@@ -21,7 +21,7 @@ There is no installer or field migration in this change.
 | Setting | Deliberate limit |
 | --- | --- |
 | `integration_writes: none` (default) | The ESP may poll known read commands and acknowledge responses. It cannot originate any setting write, press/release a panel key or change fan calibration. This is **not** a passive wire tap. |
-| `integration_writes: level_and_temperature` | Adds only ordinary levels 1–4 (not Auto/0) and comfort setpoints 12–29 °C. These were tested on the fake UART, not on a physical installation of this branch. |
+| `integration_writes: level_and_temperature` | Adds only ordinary levels 1–4 (not Auto/0) and comfort setpoints 12–29 °C, without automatically replaying a conflicting level. Rejected if an inline proxy is configured. These were tested on the fake UART, not on a physical installation of this branch. |
 | `integration_raw_diagnostics: false` (default) | No raw frame catalogue, changed-frame export, radio identifiers or full read sweep. Normal decoded non-radio telemetry is still available. |
 | `integration_raw_diagnostics: true` | Allows the configured recorder features, including RF IDs and damaged raw bytes. The manual read-all action can poll up to 23 registers twice each; don’t describe it as a passive capture. Redact logs before sharing. |
 | `tap_uart` / `proxy_uart` | Different wiring. A tap listens to an extra line; a proxy **forwards real panel traffic**, including the operator’s commands. The ESP write guard does not and must not filter a real wall panel. Keep existing proxy installations on the stable driver pending capture. |

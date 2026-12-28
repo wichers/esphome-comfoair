@@ -929,7 +929,13 @@ protected:
       return;
     // Auto is not checked: the unit then reports the level the panel chose.
     this->requested_level_ = level == 0 ? -1 : level;
-    this->level_retries_ = LEVEL_RETRIES;
+    // A mismatching readback might be an operator using the wall panel. Do not
+    // enforce the last HA request by replaying it on a live installation.
+    this->level_retries_ = 0;
+#ifdef USE_HOST
+    if (this->synthetic_full_protocol_)
+      this->level_retries_ = LEVEL_RETRIES;
+#endif
     this->level_written_at_ = millis();
   }
 

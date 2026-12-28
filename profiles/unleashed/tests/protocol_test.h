@@ -1958,8 +1958,13 @@ inline void run_integration_policy_tests()
       CHECK(observer.integration_tx_allowed_(c, &raw, 1) == permitted);
       CHECK(!observer.integration_tx_allowed_(c, &raw, 2));
     }
-  CHECK(observer.send_control_command_(CMD_SET_LEVEL, value, 1));
-  CHECK(uart.output == expected_frame(CMD_SET_LEVEL, {2}));
+  observer.set_level(2);
+  CHECK(std::exchange(uart.output, {}) == expected_frame(CMD_SET_LEVEL, {2}));
+  observer.level_written_at_ = esphome::millis() - 2000;
+  // A conflicting panel change is an outcome to report, not a reason to resend.
+  const uint8_t operator_level[] = {0, RES_GET_VENTILATION_LEVEL, 12, 15, 35, 50, 15, 36, 51, 35, 36, 3, 1, 70, 71};
+  CHECK(observer.parseRxMessage_(operator_level));
+  CHECK(uart.output.empty() && observer.queued_command_count_ == 0);
 }
 inline void run_protocol_tests()
 {

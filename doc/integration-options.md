@@ -78,7 +78,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `clock_key` | — | button | Full write behavior in fake UART only |
 | `combiflow_exhaust_level` | — | sensor | Observation; model evidence required |
 | `combiflow_filter_full` | — | binary_sensor | Observation; model evidence required |
-| `comfort_temperature_number` | — | number | Full write behavior in fake UART only |
+| `comfort_temperature_number` | — | number | Basic write opt-in (12–29 °C) |
 | `component_version` | text_sensor | text_sensor | Observation; model evidence required |
 | `connected` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `connector_board_version` | text_sensor | text_sensor | Observation; model evidence required |

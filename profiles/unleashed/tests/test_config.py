@@ -91,6 +91,11 @@ class ConfigTests(unittest.TestCase):
             result, generated = self.run_config(entities=options, generate=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"set_integration_basic_writes({value})", generated)
+        result, _ = self.run_config(
+            second=("proxy_uart", {}), entities={"integration_writes": "level_and_temperature"}
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("may not originate control writes", result.stderr + result.stdout)
         for rejected in ("full", "installer", "all", True):
             with self.subTest(rejected=rejected):
                 result, _ = self.run_config(entities={"integration_writes": rejected})
