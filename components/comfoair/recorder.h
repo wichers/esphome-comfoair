@@ -12,6 +12,10 @@
 #include "esphome/core/defines.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
+#include "esphome/core/util.h"
+#ifdef USE_NETWORK
+#include "esphome/components/network/util.h"
+#endif
 #include "frames.h"
 
 #include <algorithm>
@@ -46,6 +50,7 @@ struct FrameRecord
   uint8_t length; // of the last payload; only MAX_DATA bytes of it are kept
   uint8_t data[MAX_DATA];
   bool echo_expected;     // sent by the ESP, not heard on the tap yet
+  bool start_value;       // the next one counts as new
   uint32_t changed_bytes; // bit n is set once byte n has changed
   uint32_t count;
   uint32_t changes;
@@ -70,9 +75,9 @@ public:
   static const uint8_t MAX_RECORDS = 96;
   static const uint8_t MAX_DAMAGED = 16;
 
-  // Count a message. Returns true when it is new or its data differs from the
-  // last one. What blinks is not a change: the colon of the display and the bit
-  // for it in the panel's keys.
+  // Count a message. Returns true when it is new, wanted as a start value or its
+  // data differs from the last one. What blinks is not a change: the colon of the
+  // display and the bit for it in the panel's keys.
   bool add(FrameSource source, uint8_t command, const uint8_t *data, uint8_t length, uint32_t now)
   {
     const uint8_t kept = length < FrameRecord::MAX_DATA ? length : FrameRecord::MAX_DATA;
@@ -108,7 +113,16 @@ public:
     record->count++;
     record->changes += changed && !added;
     record->last_seen = now;
+    changed |= record->start_value;
+    record->start_value = false;
     return changed;
+  }
+
+  // Take the next message of each kind as new. The ESP's requests without data say nothing.
+  void want_start_values()
+  {
+    for (FrameRecord &record : this->records_)
+      record.start_value = record.source != FrameSource::ESP || record.length != 0;
   }
 
   // A tap on the wire to the unit also hears each frame of the ESP, once and
@@ -207,7 +221,15 @@ public:
       if (!line.parser.idle() && now - line.last_byte_at > SILENCE_MS)
         line.parser.flush(this->reporter_(source));
     }
-    if (!this->unpublished_.empty() && now - this->published_at_ >= PUBLISH_PAUSE_MS)
+    // Without a connection only the last state would arrive, so keep the texts.
+    // When there is no more room, the oldest one goes. A new connection first
+    // gets the present state.
+    const bool connected = this->connected_();
+    if (connected && !this->was_connected_)
+      this->published_at_ = now;
+    this->was_connected_ = connected;
+    if (!this->unpublished_.empty() && now - this->published_at_ >= PUBLISH_PAUSE_MS &&
+        (connected || this->unpublished_.size() == MAX_UNPUBLISHED))
     {
       const std::string text = this->unpublished_.front();
       this->unpublished_.erase(this->unpublished_.begin());
@@ -222,7 +244,11 @@ public:
   }
 
   FrameLogMode log_mode() const { return this->log_mode_; }
-  void set_log_mode(FrameLogMode mode) { this->log_mode_ = mode; }
+  void set_log_mode(FrameLogMode mode)
+  {
+    this->log_mode_ = mode;
+    this->log_lines_ = 0;
+  }
   void set_changed_frame(text_sensor::TextSensor *sensor) { this->changed_frame_ = sensor; }
   void set_panel_display(text_sensor::TextSensor *sensor) { this->panel_display_ = sensor; }
   // Only overheard: from a panel or a radio sender, or from the unit to a Combiflow.
@@ -233,6 +259,8 @@ public:
   void set_rf_telegram(text_sensor::TextSensor *sensor) { this->rf_telegram_ = sensor; }
   void set_combiflow_exhaust_level(sensor::Sensor *sensor) { this->combiflow_exhaust_level_ = sensor; }
   void set_combiflow_filter_full(binary_sensor::BinarySensor *sensor) { this->combiflow_filter_full_ = sensor; }
+  // For the tests: another answer to whether somebody gets the states.
+  void set_connected(bool (*connected)()) { this->connected_ = connected; }
   const FrameCatalogue &catalogue() const { return this->catalogue_; }
 
   // Print the catalogue, spread over several loops: the log connection drops
@@ -245,8 +273,19 @@ public:
 
   // --- Reading everything once ---
 
+  // For a recording: the next message of each kind counts as new, and a readout
+  // that is running starts again.
+  void want_start_values()
+  {
+    this->catalogue_.want_start_values();
+    this->reading_ = false;
+  }
+
+  // A running readout goes on: starting it again and again would never reach the end.
   void start_readout()
   {
+    if (this->reading_)
+      return;
     ESP_LOGI(FRAME_TAG, "Reading all data from the unit");
     this->reading_ = true;
     this->read_position_ = 0;
@@ -317,6 +356,7 @@ private:
     {
       char text[LINE_SIZE];
       TextWriter out(text, sizeof(text));
+      this->add_number_(out);
       add_time_(now, out);
       out.add("%s ", frame_source_name(source));
       if (acks != 0 && this->log_mode_ == FRAME_LOG_ALL)
@@ -335,10 +375,12 @@ private:
       out.hex(data, length);
       // Published from loop(): an automation on it must not send while this
       // frame is being sent.
-      if (this->unpublished_.size() < MAX_UNPUBLISHED)
-        this->unpublished_.push_back(text);
-      else
-        ESP_LOGW(FRAME_TAG, "Too many changes, changed_frame leaves out: %s", text);
+      if (this->unpublished_.size() == MAX_UNPUBLISHED)
+      {
+        ESP_LOGW(FRAME_TAG, "Too many changes, changed_frame leaves out: %s", this->unpublished_.front().c_str());
+        this->unpublished_.erase(this->unpublished_.begin());
+      }
+      this->unpublished_.push_back(text);
     }
     this->publish_heard_(source, command, data, length);
     if (source != FrameSource::UNIT)
@@ -418,7 +460,7 @@ private:
     const uint32_t now = millis();
     this->catalogue_.add_damaged(source, item.raw, item.raw_length, item.reason, now, now - this->last_sent_at_);
     if (this->log_mode_ != FRAME_LOG_DISABLED)
-      this->log_damaged_(this->catalogue_.damaged().back());
+      this->log_damaged_(this->catalogue_.damaged().back(), true);
   }
 
   void finish_request_()
@@ -446,7 +488,7 @@ private:
     }
     else if (position <= records.size() + damaged.size())
     {
-      this->log_damaged_(damaged[position - 1 - records.size()]);
+      this->log_damaged_(damaged[position - 1 - records.size()], false);
     }
     else
     {
@@ -477,16 +519,21 @@ private:
     ESP_LOGI(FRAME_TAG, "%s", text);
   }
 
-  static void log_damaged_(const DamagedRecord &record)
+  void log_damaged_(const DamagedRecord &record, bool numbered)
   {
     char text[LINE_SIZE];
     TextWriter out(text, sizeof(text));
+    if (numbered)
+      this->add_number_(out);
     add_time_(record.at, out);
     out.add("%s damaged, %s, %u bytes, %lu ms after the last request: ", frame_source_name(record.source),
             record.reason, record.length, static_cast<unsigned long>(record.since_sent));
     out.hex(record.data, record.length < DamagedRecord::MAX_DATA ? record.length : DamagedRecord::MAX_DATA);
     ESP_LOGI(FRAME_TAG, "%s", text);
   }
+
+  // A gap in the numbers shows that the log connection dropped lines.
+  void add_number_(TextWriter &out) { out.add("#%lu ", static_cast<unsigned long>(++this->log_lines_)); }
 
   // Seconds since boot: lines reach the log viewer in batches, so its own
   // times are too coarse to see the order and the gaps on the line.
@@ -495,12 +542,37 @@ private:
     out.add("%lu.%03lu ", static_cast<unsigned long>(time / 1000), static_cast<unsigned long>(time % 1000));
   }
 
+  // Somebody gets the states now. Always true with a web page, and without the API and MQTT.
+  static bool receiver_connected_()
+  {
+#ifdef USE_WEBSERVER
+    return true;
+#endif
+#ifdef USE_API
+    if (network::is_connected() && api::global_api_server != nullptr &&
+        api::global_api_server->is_connected_with_state_subscription())
+      return true;
+#endif
+#ifdef USE_MQTT
+    if (mqtt_is_connected())
+      return true;
+#endif
+#if defined(USE_API) || defined(USE_MQTT)
+    return false;
+#else
+    return true;
+#endif
+  }
+
   Line lines_[2]; // from the unit, from the panel
   FrameCatalogue catalogue_;
   FrameLogMode log_mode_{FRAME_LOG_DISABLED};
+  uint32_t log_lines_{0};
   text_sensor::TextSensor *changed_frame_{nullptr};
   std::vector<std::string> unpublished_; // texts for changed_frame, oldest first
   uint32_t published_at_{0};
+  bool (*connected_)(){receiver_connected_};
+  bool was_connected_{false};
   text_sensor::TextSensor *panel_display_{nullptr};
   sensor::Sensor *panel_room_temperature_{nullptr};
   text_sensor::TextSensor *panel_version_{nullptr};
@@ -532,6 +604,7 @@ public:
   FrameLogMode log_mode() const { return FRAME_LOG_DISABLED; }
   void set_log_mode(FrameLogMode) {}
   void list_catalogue() {}
+  void want_start_values() {}
   void start_readout()
   {
     ESP_LOGW("comfoair",

@@ -4,6 +4,20 @@ ComfoAir Unleashed is based on [wichers/esphome-comfoair](https://github.com/wic
 on its own, starting at 1.0.0. What changed in the original up to its version 1.1.0 is in
 [its own changelog](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/CHANGELOG.md).
 
+## [Unreleased]
+
+### Added
+
+- [Recorder](doc/recording.md#record-in-home-assistant): `start_recording()` for lambdas, so that a recording with
+  `changed_frame` has the values at the start, too.
+
+### Changed
+
+- `changed_frame` keeps the last 64 changes while Home Assistant is not connected, and sends them afterwards. If there
+  are more, the oldest ones are left out, not the newest ones.
+- The lines of `frame_log` are numbered: a missing number shows that a line was lost.
+- `read_all_data` no longer starts again while it is still reading.
+
 ## [Unleashed 1.0.0]
 
 December 2026. The first version, compared here with version 1.1.0 of the original and its

@@ -31,7 +31,7 @@ comfoair:
 Every option can be left out. The recorder is built only if you use one of them, `tap_uart`,
 or one of the values it hears itself: `panel_room_temperature`, `panel_clock`, `panel_version`,
 `panel_key`, `rf_telegram`, `combiflow_exhaust_level` and `combiflow_filter_full`. It takes about
-5 kB of memory, or 8 kB when it hears the panel as well, and for a moment up to about 24 kB if very many messages change at once.
+5 kB of memory, or 8 kB when it hears the panel as well, and up to about 24 kB while very many changes wait to be sent.
 An ESP8266 needs about 5 kB more, because it keeps the texts in RAM.
 
 The recorder only listens; the one exception is the full readout, which sends
@@ -81,11 +81,13 @@ the options above is set.
   short recordings only.
 
 ```
-12.345 unit ACK D2 temperatures [9] 58 3E 4E 52 43 0F 28 28 28 | comfort 24.0 C, outside 11.0 C, ...
-12.480 esp CD get ventilation levels
-12.731 unit damaged, wrong length, 18 bytes, 251 ms after the last request: 07 F0 00 00 D2 ...
+#1 12.345 unit ACK D2 temperatures [9] 58 3E 4E 52 43 0F 28 28 28 | comfort 24.0 C, outside 11.0 C, ...
+#2 12.480 esp CD get ventilation levels
+#3 12.731 unit damaged, wrong length, 18 bytes, 251 ms after the last request: 07 F0 00 00 D2 ...
 ```
 
+- The number of the line, from 1 each time you choose a mode. ESPHome drops lines when the connection
+  is too slow: then a number is missing.
 - Seconds since the start of the ESP. The log viewer's own times are too
   coarse, because lines reach it in batches.
 - Who sent it: `unit`, `esp` or `panel`.
@@ -99,9 +101,7 @@ the options above is set.
   received, at most the first 40 bytes, with the time since the ESP's last frame
   to the unit. The component ignores them and asks again.
 
-ESPHome drops lines when the connection is too slow. To check a recording of
-**All frames**, press `frame_catalogue` before and after it: each message must
-have as many lines in between as its number has grown.
+**Changes** does not show what stays the same. Press `frame_catalogue` first to have the values at the start, too.
 
 ## Catalogue
 
@@ -120,6 +120,10 @@ see which byte changes, and change it back. The recorder counts
 without the frame log too. When the unit sent a reply more often than the ESP
 asked for it, the panel asks for it too.
 
+To find messages that come only every few hours, let the ESP run for a few days and press the button then. A rare
+message has a low number, but so has what the ESP asks for only once after its start, such as the versions. This needs
+no recording and puts no load on the line. A restart of the ESP clears the catalogue.
+
 ## Record in Home Assistant
 
 `changed_frame` holds the last message that is new or has changed, for example
@@ -127,10 +131,19 @@ asked for it, the panel asks for it too.
 recording over days. Temperatures and fan speeds change all the time, so disable
 the entity when it is not needed. In the level developer it is disabled at first.
 
+It does not show what stays the same. To have the values at the start as well, call
+`id(comfoair_unit).start_recording()` (newer than version 1.0.0) from a lambda: it reads all data, and each message is
+recorded once more, changed or not.
+
 ESPHome sends an entity's state at most every 100 ms and then only the last one,
 so the recorder spaces the messages out by 150 ms. During a full readout the
 times in Home Assistant can be some seconds late; those in the frame log are
 exact. With an `api:` option `batch_delay` above 150 ms, messages get lost again.
+
+While Home Assistant is not connected, the last 64 changes wait on the ESP and follow afterwards, with the time of their
+arrival. A log window opened without `--no-states` and an MQTT broker count as a connection, too, and with
+`web_server:` nothing waits. A restart of the ESP loses them; without a connection it restarts after 15 minutes, unless
+you write `reboot_timeout: 0s` below `api:`.
 
 `panel_display` shows the display of a CC-Ease as text, for example "Sun 14:47,
 level 2, AUTO, fan, house, supply air, exhaust air". With a ComfoSense, the

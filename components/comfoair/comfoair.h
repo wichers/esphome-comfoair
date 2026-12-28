@@ -683,6 +683,12 @@ public:
   void reset_settings() { this->run_action_(ACTION_RESET_SETTINGS); }
   // Ask the unit for everything it can report and log the answers. Only reads.
   void read_all_data() { this->run_action_(ACTION_READ_ALL_DATA); }
+  // The same at the start of a recording: changed_frame then gets each message once, changed or not.
+  void start_recording()
+  {
+    this->recorder_.want_start_values();
+    this->read_all_data();
+  }
   // 1 = large, 2 = small
   bool set_unit_size(uint8_t raw_size)
   {

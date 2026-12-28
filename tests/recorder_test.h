@@ -436,6 +436,7 @@ inline void run_recorder_tests()
     CHECK(count_log("comfoair.frames") == 0);
     receive(expected_frame(RES_GET_TEMPERATURES, {0x58, 0x3F, 0x4E, 0x52, 0x43, 0x0F, 0x28, 0x28, 0x29}));
     CHECK(count_log("unit D2 temperatures [9] 58 3F 4E 52 43 0F 28 28 29 | comfort 24.0 C, outside 11.5 C") == 1);
+    CHECK(count_log(" #1 ") == 1);
     CHECK(count_log("comfoair.frames") == 1);
 
     // Our own requests and those of the panel. The tap also hears our own.
@@ -469,6 +470,8 @@ inline void run_recorder_tests()
     CHECK(count_log("unit ACK D2 temperatures") == 1);
     CHECK(count_log("unit ACK x2 D2 temperatures") == 1);
     CHECK(count_log("unit D2 temperatures") == 1);
+    // Each line has the next number. The numbers start again with the mode.
+    CHECK(count_log(" #1 ") == 1 && count_log(" #2 ") == 1 && count_log(" #3 ") == 1 && count_log(" #") == 3);
     // Both lines at once: the panel's request comes before the unit's reply.
     test_log().clear();
     const auto request = expected_frame(CMD_GET_TEMPERATURES, {});
@@ -488,6 +491,7 @@ inline void run_recorder_tests()
     esphome::delay(110);
     component.loop();
     CHECK(count_log("unit damaged, cut off, 6 bytes, ") == 1);
+    CHECK(count_log(" #6 ") == 1 && count_log(" #7 ") == 1 && count_log(" #") == 4);
 
     // A message whose length changes, and one longer than the catalogue keeps.
     receive(expected_frame(0x90, {}));
@@ -513,6 +517,7 @@ inline void run_recorder_tests()
     CHECK(count_log("unit 2x, last 0 s ago, 1 changes: 90 unknown [1] 00") == 1);
     CHECK(count_log("unit 1x, last 0 s ago: 92 unknown [32] 01") == 1 && count_log(" 01 (the first of 40 bytes)") == 1);
     CHECK(count_log("unit damaged") == 2 && count_log("End of the catalogue") == 1);
+    CHECK(count_log(" #") == 0); // Only the frame log has numbers.
 
     // Only what the ESP itself has just sent is an echo, and only once.
     log.make_call().set_option("All frames").perform();
@@ -593,8 +598,92 @@ inline void run_recorder_tests()
       uart.input.assign(bytes.begin(), bytes.end());
       component.loop();
     }
-    CHECK(count_log("Too many changes, changed_frame leaves out: unit CF") == 1);
-    CHECK(count_log("Too many changes, changed_frame leaves out: unit B0") == 0);
+    CHECK(count_log("Too many changes, changed_frame leaves out: unit 81") == 1);
+    CHECK(count_log("Too many changes, changed_frame leaves out: unit CF") == 0);
+  }
+
+  {
+    // The start of a recording: each message once more, then only changes again.
+    TestUART uart;
+    TestComfoAir component;
+    component.set_uart_parent(&uart);
+    text_sensor::TextSensor changed;
+    component.set_changed_frame(&changed);
+    component.setup();
+    std::vector<std::string> published;
+    changed.add_on_state_callback([&](const std::string &state) { published.push_back(state); });
+    auto receive = [&](const std::vector<uint8_t> &bytes)
+    {
+      uart.input.assign(bytes.begin(), bytes.end());
+      component.loop();
+    };
+    auto run = [&](uint32_t time)
+    {
+      const uint32_t start = esphome::millis();
+      while (esphome::millis() - start < time)
+      {
+        component.loop();
+        esphome::delay(5);
+      }
+    };
+    const auto level = expected_frame(RES_SET_RS232_MODE, {3});
+    const uint8_t low[] = {2};
+    receive(temperatures);
+    receive(level);
+    component.write_command_(CMD_SET_LEVEL, low, 1);
+    component.write_command_(CMD_GET_FAULTS, nullptr, 0);
+    run(700);
+    CHECK(published.size() == 4);
+    published.clear();
+    receive(temperatures);
+    run(200);
+    CHECK(published.empty());
+
+    test_log().clear();
+    component.read_all_data();
+    component.recorder_.request_sent();
+    component.recorder_.request_sent();
+    CHECK(component.recorder_.next_request() == CMD_GET_FIRMWARE_VERSION);
+    component.read_all_data(); // The running readout goes on.
+    CHECK(component.recorder_.next_request() == CMD_GET_FIRMWARE_VERSION && count_log("Reading all data") == 1);
+    component.start_recording(); // This one starts again.
+    CHECK(component.recorder_.next_request() == CMD_GET_BOOTLOADER_VERSION && count_log("Reading all data") == 2);
+    component.recorder_.want_start_values(); // Stops the readout: its requests would be recorded, too.
+    for (int i = 0; i < 2; i++)
+    {
+      receive(temperatures);
+      receive(level);
+      component.write_command_(CMD_SET_LEVEL, low, 1);
+      component.write_command_(CMD_GET_FAULTS, nullptr, 0);
+    }
+    run(700);
+    CHECK(published == std::vector<std::string>({"unit D2 58 3E 4E 52 43 0F 28 28 28", "unit 9C 03", "esp 99 02"}));
+    // The catalogue does not count that as a change.
+    CHECK(component.recorder_.catalogue().records()[0].changes == 0);
+
+    // Without a connection the changes wait, and none of them is lost.
+    published.clear();
+    component.recorder_.set_connected([] { return false; });
+    for (uint8_t mode = 0; mode < 4; mode++)
+      receive(expected_frame(RES_SET_RS232_MODE, {mode}));
+    run(400);
+    CHECK(published.empty());
+    component.recorder_.set_connected([] { return true; });
+    run(100);
+    CHECK(published.empty()); // The present state goes first.
+    run(900);
+    CHECK(published == std::vector<std::string>({"unit 9C 00", "unit 9C 01", "unit 9C 02", "unit 9C 03"}));
+
+    // When they fill the room, the oldest one goes and the newest ones stay.
+    published.clear();
+    component.recorder_.set_connected([] { return false; });
+    for (unsigned i = 0; i < 64; i++)
+      receive(expected_frame(0x40 + i, {}));
+    run(400);
+    CHECK(published == std::vector<std::string>({"unit 40"}));
+    component.recorder_.set_connected([] { return true; });
+    run(400);
+    CHECK(published.size() >= 2 && published[1] == "unit 41");
   }
 
   {
