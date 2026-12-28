@@ -24,7 +24,7 @@ service semantics. In particular:
 | Stable direct UART, climate and proxy | Existing defaults and regression suite remain active | Preserve entity IDs, queue/ACK ordering, disconnect recovery and fan calibration as features move |
 | CC Ease display | Two individually optional observations of valid unit-to-panel `0x3C` frames in the stable driver; latest snapshot published after safe serial idle | CA350 Lux/CC Ease paired-direction capture; display decoding is not proof of boost or proxy hardware behavior |
 | Versions, past faults | Stable optional decoder for version/history, including shortened replies; no extra queries for these sensors | Keep publication after forwarding without delaying a panel ACK |
-| Temperatures, presence, heat recovery, analog/accessory and hour data | Fork decoders and fake-unit tests; this separate experimental branch adds two guarded temperature-ratio observations to the main driver | Physical-release blockers: per-model length/presence handling, independently fresh fan/bypass/frost/temperature evidence, invalidation on disconnect and proper callback ordering; no promotion without the dedicated gates below |
+| Temperatures, presence, heat recovery, analog/accessory and hour data | Fork decoders and fake-unit tests; the merged source includes two opt-in, experimental guarded temperature-ratio observations in the main driver | Physical-release blockers: per-model length/presence handling, independently fresh fan/bypass/frost/temperature evidence, invalidation on disconnect and proper callback ordering; no promotion without the dedicated gates below |
 | Panel, RF, Combiflow, recorder | Full parser, capture fixtures, tap and catalogue in the profile; recorder callbacks remain experimental | Physical-release blockers: privacy-by-default, feature-specific captures, bounded memory and callbacks outside critical receive paths. Test slow observers during partial frames and pending panel ACKs. Never publish raw IDs as evidence |
 | Read-all | Actual active sweep, isolated from normal monitoring; raw diagnostics explicitly required | Budget and deduplicate requests, report missing registers, and compare bus timing on each supported topology |
 | Ordinary ventilation/temperature control | Stable production path unchanged; opt-in narrowly scoped levels 1–4 and comfort 12–29 °C in the integration profile | Verify exact reply, accepted payload and operator priority on each device/panel |
@@ -39,16 +39,18 @@ service semantics. In particular:
 | CA160 v1.40 + ComfoSense 67 (legacy RS232) | Juxi98 reports real observations on the source fork; see [their hardware/limitations](../profiles/unleashed/RELEASE_NOTES.md) | This combined build, CC Ease, tap/proxy and accessories absent from that installation have not been tested there |
 | CA350 direct RS232 | [Upstream captures](hardware.md) confirm direct measurements, calibration readback and absent enthalpy handling on one installation | Exact unit firmware, installer/reset, proxy, combined firmware |
 | CA350 Lux with CC Ease | Captured display payload plus synthetic proxy fixtures; see [CC Ease evidence](hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified) | Paired bus timing/ACK, hardware control, and model-wide panel compatibility |
+| N930 (owner-reported), direct UART | [Live observation](hardware.md#n930-direct-uart--28-december-2026) on merged main driver with unchanged original configuration: successful OTA, normal status/readback and unchanged calibration | Exact ventilation-unit firmware/model suffix, physical control/installer writes, CC Ease/proxy, isolated Unleashed profile and experimental temperature ratios |
 | CA200/500/550, ComfoD 300/350/450/550, WHR 930/950 | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
 | G90-300 on RS485/Avignon, E300/E400 on Modbus, Q350/Q450/Q600 on CAN | Different bus or protocol | Not made compatible by this merge |
 
 ## Experimental temperature ratios
 
-The review branch deliberately keeps the two optional candidate sensors
-(`heat_recovery_efficiency`, `supply_air_efficiency`) outside the conservative
-integration draft and any stable release. They estimate temperature ratios
-from T1–T4, not thermal efficiency or an energy balance. No live hardware
-tests were performed for this branch. See the [usage and timing caveats](../README.md#experimental-heat-recovery-temperature-ratios-not-in-the-stable-draft).
+The merged source includes two optional, experimental candidate sensors
+(`heat_recovery_efficiency`, `supply_air_efficiency`). They have not been
+promoted to stable field use. They estimate temperature ratios from T1–T4,
+not thermal efficiency or an energy balance. The N930 main-driver readback
+test kept both unconfigured; their behavior and opt-in timing are still
+unverified on live hardware. See the [usage and timing caveats](../README.md#experimental-heat-recovery-temperature-ratios-not-yet-verified-on-hardware).
 
 Before promoting either sensor or its opt-in callback/timeout changes to a
 physical release:
