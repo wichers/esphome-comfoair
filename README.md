@@ -264,6 +264,33 @@ the formerly ignored `initial_value` option is no longer accepted.
 For visualization:
 Checkout https://github.com/wichers/lovelace-comfoair and follow the instructions.
 
+## CC Ease display (optional, unreleased)
+
+If your unit already sends CC Ease display frames, you can expose its last observed
+display in Home Assistant. Add either or both entries to your existing `comfoair:` block:
+
+```yaml
+  cc_ease_display:
+    name: CC Ease display
+  cc_ease_display_raw:
+    name: CC Ease display bytes
+```
+
+For example, the captured payload `820EE666075B000000E0` is rendered as
+`Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air`. The raw
+sensor always reports 20 uppercase hex characters, including the blinking colon
+bit, and is preferable for troubleshooting an unfamiliar display.
+
+These sensors **only observe** valid ten-byte `0x003C` frames received from
+the unit. They do not request a refresh, simulate a key press, or alter existing
+polling/ACK behaviour. A unit that never sends the frame produces no reading.
+Values are the last observation, not a connection-health or fan-control signal.
+The interpretation uses [Juxi98's segment decoder](https://github.com/Juxi98/comfoair-unleashed/blob/c681600136d811dbb25ab12f34dffe9f07569f42/components/comfoair/frames.h)
+and ChristianGue's [CA350 Lux evidence](https://github.com/wichers/esphome-comfoair/issues/113).
+Unknown digit patterns show `?`. The physical proxy path and the meaning of all
+symbols have not been independently verified on a CA350 Lux; see the
+[hardware notes](doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified).
+
 ## Home Assistant release notifications
 
 [Set up an update indicator](doc/update-notifications.md) for new GitHub releases

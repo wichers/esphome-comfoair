@@ -33,7 +33,7 @@ connected bypass_present enthalpy_present ewt_present options_present fireplace_
 kitchen_hood_present postheating_present postheating_pwm_mode_present preheating_present
 bypass_valve_open preheating_state preheating_active summer_mode supply_fan_active
 frost_protection_active filter_status_full type size filter_status error_status
-frost_protection_level preheating_valve component_version size_select sync_fan_levels
+frost_protection_level preheating_valve component_version cc_ease_display cc_ease_display_raw size_select sync_fan_levels
 filter_reset error_reset
 """.split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
 ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
@@ -113,6 +113,18 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(validated["name"], "ComfoAir")
         self.assertFalse(validated.get("internal", False))
         self.assertFalse(set(validated) & ALL_ENTITIES.keys())
+
+    def test_cc_ease_sensors_are_independent_and_opt_in(self):
+        """Neither creates a service or requires a proxy in existing configurations."""
+        keys = ("cc_ease_display", "cc_ease_display_raw")
+        for enabled in ((), keys[:1], keys[1:], keys):
+            with self.subTest(enabled=enabled):
+                result, generated = self.run_config(
+                    entities={key: {"name": key} for key in enabled}, generate=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for key in keys:
+                    self.assertEqual(f"set_{key}(" in generated, key in enabled)
 
     def test_component_version_is_opt_in_diagnostic(self):
         """The version text sensor must be exposed only when requested."""

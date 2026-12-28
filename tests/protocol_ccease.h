@@ -8,6 +8,8 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
   TestComfoAir component;
   component.set_uart_parent(&unit);
   component.set_proxy_uart_component(&display);
+  esphome::text_sensor::TextSensor raw;
+  component.set_cc_ease_display_raw(&raw);
   const auto idle = TestComfoAir::BusOwner::IDLE;
   const auto proxy = TestComfoAir::BusOwner::PROXY;
   const std::vector<uint8_t> ack{0x07, 0xF3};
@@ -42,6 +44,7 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
   receive(unit, reply);
   expect(unit.output.empty() && display.output == reply, "reply not mirrored without extra writes");
   expect(component.bus_owner_ == (immediate_ack ? idle : proxy), "unexpected transaction ownership after reply");
+  CHECK(raw.has_state() == (code == 0x3C && payload_size == 10));
   display.output.clear();
   receive(display, ack);
   expect(unit.output == (immediate_ack ? ack : std::vector<uint8_t>{}) && display.output.empty(),
@@ -82,4 +85,121 @@ inline void run_ccease_characterization()
   // exercises payload forwarding, not a confirmed 0x35/0x3C hardware pairing.
   check_ccease_reply({7, 0xF0, 0, 0x3C, 10, 0x84, 0x08, 0x80, 7, 7, 0, 0x3F, 0x06, 0x5B, 0x4F, 0x20, 0x15, 7, 0x0F},
                      false);
+}
+
+// Christian's CA350 Lux capture in #113 anchors the data and its decoded
+// meaning. The independent encoder supplies the framing; variants are synthetic.
+inline void check_passive_ccease()
+{
+  using namespace esphome;
+  for (bool proxy : {false, true})
+  {
+    TestUART unit, panel;
+    TestComfoAir component;
+    component.set_uart_parent(&unit);
+    if (proxy)
+      component.set_proxy_uart_component(&panel);
+    text_sensor::TextSensor raw, decoded;
+    component.set_cc_ease_display_raw(&raw);
+    component.set_cc_ease_display(&decoded);
+    int raw_calls = 0, text_calls = 0;
+    raw.add_on_state_callback([&](const std::string &) { ++raw_calls; });
+    decoded.add_on_state_callback([&](const std::string &) { ++text_calls; });
+    component.setup();
+    CHECK(unit.output.empty() && panel.output.empty());
+    const std::string symbols = ", level 2, AUTO, fan, house, supply air, exhaust air";
+    std::vector<uint8_t> data{0x82, 0x0E, 0xE6, 0x66, 0x07, 0x5B, 0, 0, 0, 0xE0};
+    auto frame = wire_frame(0x3C, data);
+    if (proxy)
+    {
+      // The exact same frame received FROM the panel must never publish.
+      receive(component, panel, frame);
+      CHECK(unit.output == frame && !raw.has_state() && !decoded.has_state());
+      unit.output.clear();
+      test_clock::advance(501); // Clear the synthetic panel transaction.
+      component.loop();
+    }
+    // A corrupt frame produces neither state nor a new write. A subsequent
+    // valid packet must still be decoded, including the escaped 07 in byte 5.
+    auto bad = frame;
+    bad[bad.size() - 3] ^= 0x40;
+    receive(component, unit, bad);
+    CHECK(unit.output.empty() && panel.output.empty());
+    CHECK(!raw.has_state() && !decoded.has_state());
+    for (unsigned len = 0; len <= 11; ++len)
+    {
+      if (len == 10)
+        continue;
+      receive(component, unit, wire_frame(0x3C, std::vector<uint8_t>(len, 0)));
+      CHECK(!raw.has_state() && !decoded.has_state());
+    }
+    // A nonzero high command byte is a different command, even when the low
+    // byte and length look right. Keep the checksum valid for this variant.
+    auto other = frame;
+    other[2] = 1;
+    ++other[other.size() - 3];
+    receive(component, unit, other);
+    CHECK(!raw.has_state() && !decoded.has_state());
+    receive(component, unit, wire_frame(0x36, data));
+    CHECK(!raw.has_state() && !decoded.has_state());
+    unit.output.clear();
+    panel.output.clear();
+    receive(component, unit, frame);
+    CHECK(proxy ? (unit.output.empty() && panel.output == frame) : (unit.output == wire_ack && panel.output.empty()));
+    CHECK(raw.state == "820EE666075B000000E0" && decoded.state == "Sun 14:47" + symbols);
+    receive(component, unit, frame);
+    CHECK(raw_calls == 1 && text_calls == 1);
+    data[0] = 0x02; // Colon blink changes raw but not the decoded state.
+    receive(component, unit, wire_frame(0x3C, data));
+    CHECK(raw_calls == 2 && text_calls == 1 && raw.state == "020EE666075B000000E0");
+    data[4] = 0x7F;
+    receive(component, unit, wire_frame(0x3C, data));
+    CHECK(raw_calls == 3 && text_calls == 2 && decoded.state == "Sun 14:48" + symbols);
+    data = {0, 0, 0, 0, 0, 0x06, 0x54, 0x50, 0, 0};
+    receive(component, unit, wire_frame(0x3C, data));
+    CHECK(decoded.state == "InR");
+    data = {0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0};
+    receive(component, unit, wire_frame(0x3C, data));
+    CHECK(decoded.state == "level ?" && raw.state == "00000000000100000000");
+    // All-off is a valid observation, distinct from never receiving a frame.
+    receive(component, unit, wire_frame(0x3C, std::vector<uint8_t>(10, 0)));
+    CHECK(raw.state == "00000000000000000000" && decoded.has_state() && decoded.state.empty());
+
+    // Burst traffic forwards every frame, but the entity exposes the latest
+    // observation only. Do not execute user callbacks halfway through RX.
+    auto burst = frame;
+    auto last = wire_frame(0x3C, {0x82, 0x0E, 0xE6, 0x66, 0x7F, 0x5B, 0, 0, 0, 0xE0});
+    burst.insert(burst.end(), last.begin(), last.end());
+    unit.output.clear();
+    panel.output.clear();
+    int before = raw_calls;
+    receive(component, unit, burst);
+    CHECK(raw_calls == before + 1 && decoded.state == "Sun 14:48" + symbols);
+    if (proxy)
+      CHECK(panel.output == burst && unit.output.empty());
+    else
+      CHECK((unit.output == std::vector<uint8_t>{7, 0xF3, 7, 0xF3}) && panel.output.empty());
+  }
+}
+
+// Optional entities must never add a poll. Compare complete on-wire traffic
+// with/without either sensor across startup and multiple regular poll rounds.
+inline void check_ccease_poll_parity()
+{
+  TestUART plain_uart, observed_uart;
+  TestComfoAir plain, observed;
+  esphome::text_sensor::TextSensor raw, decoded;
+  observed.set_cc_ease_display_raw(&raw);
+  observed.set_cc_ease_display(&decoded);
+  plain.set_uart_parent(&plain_uart);
+  observed.set_uart_parent(&observed_uart);
+  plain.setup();
+  observed.setup();
+  for (unsigned i = 0; i < 60; ++i)
+  {
+    plain.update();
+    observed.update();
+    CHECK(plain_uart.output == observed_uart.output);
+  }
+  CHECK(!plain_uart.output.empty() && !raw.has_state() && !decoded.has_state());
 }
