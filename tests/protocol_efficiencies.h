@@ -407,6 +407,32 @@ inline void efficiencies_slow_busy_callback_never_loses_buffered_reply()
     CHECK(partial.uart.output == expected);
   }
 
+  // Only one grace read per expired transaction, even if a sequence of
+  // unrelated valid frames triggers more slow user callbacks.
+  {
+    EfficiencyFixture repeated;
+    repeated.all_inputs();
+    TestUART panel;
+    repeated.component.set_proxy_uart_component(&panel);
+    repeated.uart.output.clear();
+    test_clock::advance(31000);
+    repeated.exhaust.add_on_state_callback(
+        [&](float value)
+        {
+          CHECK(std::isnan(value));
+          repeated.component.set_level(2);
+          test_clock::advance(650);
+        });
+    const auto request = wire_frame(CMD_GET_VALVE_STATUS, {});
+    const auto unrelated = wire_frame(RES_GET_TEMPERATURES, {80, 60, 77, 80, 64, 0x0F, 0, 0, 0});
+    receive(repeated.component, panel, request);
+    CHECK(repeated.component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+    receive(repeated.component, repeated.uart, unrelated);
+    CHECK(repeated.component.bus_owner_ == TestComfoAir::BusOwner::PROXY && panel.output == unrelated);
+    receive(repeated.component, repeated.uart, unrelated);
+    CHECK(repeated.component.bus_owner_ == TestComfoAir::BusOwner::IDLE);
+    CHECK(repeated.uart.output == request); // user control is still waiting for ACK
+  }
   // Existing queued-control expiry is unchanged by the observer callback.
   EfficiencyFixture fixture;
   fixture.all_inputs();

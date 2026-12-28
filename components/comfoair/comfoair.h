@@ -363,22 +363,28 @@ public:
       // A synchronous efficiency callback may have occupied this loop while
       // an in-flight reply arrived. Give already-buffered RX one normal read
       // before releasing its owner; no extra grace when nothing has arrived.
-      const bool buffered_after_callback = this->efficiency_resume_rx_ && this->available() != 0;
+      const bool transaction_expired =
+          this->bus_owner_ != BusOwner::IDLE && (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS;
+      const bool partial_expired = this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
+                                   (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS;
+      const bool buffered_after_callback = (transaction_expired || partial_expired) && this->efficiency_resume_rx_ &&
+                                           !this->efficiency_resume_used_ && this->available() != 0;
       this->efficiency_resume_rx_ = false;
+      if (buffered_after_callback)
+        this->efficiency_resume_used_ = true;
       // A partial unit frame blocks the bus (see try_acquire_bus_), so drop it
       // when the transaction times out or when the unit stops sending mid-frame.
-      if (!buffered_after_callback && this->bus_owner_ != BusOwner::IDLE &&
-          (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
+      if (transaction_expired && !buffered_after_callback)
       {
         ESP_LOGW(TAG, "Unit bus transaction timeout (owner=%u), releasing", static_cast<unsigned>(this->bus_owner_));
         this->caRxIdx_u8 = 0;
         this->release_bus_();
       }
-      else if (!buffered_after_callback && this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
-               (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS)
+      else if (partial_expired && !buffered_after_callback)
       {
         ESP_LOGW(TAG, "Dropping incomplete unit frame (%u bytes)", this->caRxIdx_u8);
         this->caRxIdx_u8 = 0;
+        this->efficiency_resume_used_ = false;
       }
       this->flush_pending_proxy_command_();
       this->flush_queued_commands_();
@@ -2072,6 +2078,7 @@ protected:
       return false;
     this->bus_owner_ = who;
     this->bus_busy_since_ = millis();
+    this->efficiency_resume_used_ = false;
     return true;
   }
 
@@ -2113,6 +2120,7 @@ protected:
   {
     this->bus_owner_ = BusOwner::IDLE;
     this->expected_reply_ = 0;
+    this->efficiency_resume_used_ = false;
   }
 
   void send_ack_to_(uart::UARTDevice &dst)
@@ -2340,6 +2348,7 @@ protected:
   bool efficiency_temperature_pending_{false};
   bool efficiency_publishing_{false};
   bool efficiency_resume_rx_{false};
+  bool efficiency_resume_used_{false};
 
 public:
   binary_sensor::BinarySensor *connected{nullptr};
