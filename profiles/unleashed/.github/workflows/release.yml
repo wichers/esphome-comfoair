@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  workflow_dispatch: # only by hand, a push publishes nothing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Validate version and release metadata
+        id: version
+        run: |
+          tag="$(python .github/scripts/check_release.py)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: prepare
+    uses: ./.github/workflows/esphome.yml
+
+  publish:
+    needs: [prepare, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish a new immutable version from the checked commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
+            echo "The branch changed during validation; rerun Release on its latest commit." >&2
+            exit 1
+          fi
+          tag="$RELEASE_TAG"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists; published tags must not be moved." >&2
+            exit 1
+          else
+            result=$?
+            if [[ "$result" != 2 ]]; then exit "$result"; fi
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ComfoAir Unleashed ${tag#v}" --notes-file RELEASE_NOTES.md

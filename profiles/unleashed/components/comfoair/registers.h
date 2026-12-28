@@ -1,0 +1,124 @@
+#pragma once
+
+// Part of ComfoAir Unleashed (GPL-3.0). Based on esphome-comfoair by wichers and
+// contributors, https://github.com/wichers/esphome-comfoair, and modified since
+// December 2026.
+//
+// The numbers of the serial protocol. doc/protocol.md explains every message byte by byte.
+
+#include <cstdint>
+
+namespace esphome
+{
+namespace comfoair
+{
+
+// A frame: 07 F0, 00, command, length, data, checksum, 07 0F. An acknowledge: 07 F3.
+static constexpr uint8_t COMMAND_PREFIX = 0x07;
+static constexpr uint8_t COMMAND_HEAD_CMD = 0xF0;
+static constexpr uint8_t COMMAND_HEAD_ACK = 0xF3;
+static constexpr uint8_t COMMAND_TAIL = 0x0F;
+
+// Every known message. The reply to a CMD_GET_... has the next number, except for the panel's
+// 0x33 to 0x39. Test mode and bootloader are never sent.
+enum Command : uint8_t
+{
+  CMD_SET_TEST_MODE = 0x01,
+  RES_SET_TEST_MODE = 0x02,
+  CMD_GET_INPUTS = 0x03,
+  RES_GET_INPUTS = 0x04,
+  CMD_SET_OUTPUTS = 0x05,
+  CMD_SET_ANALOG_OUTPUTS = 0x07,
+  CMD_SET_FLAPS = 0x09,
+  CMD_GET_FAN_STATUS = 0x0B,
+  RES_GET_FAN_STATUS = 0x0C,
+  CMD_GET_VALVE_STATUS = 0x0D,
+  RES_GET_VALVE_STATUS = 0x0E,
+  CMD_GET_TEMPERATURE_STATUS = 0x0F,
+  RES_GET_TEMPERATURE_STATUS = 0x10,
+  CMD_GET_BUTTON_STATUS = 0x11,
+  RES_GET_BUTTON_STATUS = 0x12,
+  CMD_GET_ANALOG_INPUTS = 0x13,
+  RES_GET_ANALOG_INPUTS = 0x14,
+  CMD_EXIT_TEST_MODE = 0x19,
+  RES_EXIT_TEST_MODE = 0x1A,
+  CMD_GET_DATA = 0x33,
+  CMD_GET_CC_EASE_PARAMETERS = 0x35,
+  CMD_CCEASE_BUTTON_STATUS = 0x37,
+  CMD_SET_PARAMETER = 0x38,
+  CMD_GET_RF_COMMAND = 0x39,
+  CMD_SET_DISPLAY = 0x3C,
+  CMD_SET_RF_ADDRESS = 0x3E,
+  CMD_SEND_RF_COMMAND = 0x40,
+  RES_COMBIFLOW = 0x4A,
+  CMD_COMBIFLOW = 0x4B,
+  CMD_SET_COMBIFLOW = 0x4C,
+  CMD_SET_BOOTLOADER_MODE = 0x65,
+  RES_SET_BOOTLOADER_MODE = 0x66,
+  CMD_GET_BOOTLOADER_VERSION = 0x67,
+  RES_GET_BOOTLOADER_VERSION = 0x68,
+  CMD_GET_FIRMWARE_VERSION = 0x69,
+  RES_GET_FIRMWARE_VERSION = 0x6A,
+  CMD_WRITE_FLASH_BLOCK = 0x6F,
+  RES_WRITE_FLASH_BLOCK = 0x70,
+  CMD_READ_FLASH_BLOCK = 0x71,
+  RES_READ_FLASH_BLOCK = 0x72,
+  CMD_EXIT_BOOTLOADER_MODE = 0x73,
+  RES_EXIT_BOOTLOADER_MODE = 0x74,
+  CMD_GET_SENSOR_DATA = 0x97,
+  RES_GET_SENSOR_DATA = 0x98,
+  CMD_SET_LEVEL = 0x99,
+  CMD_SET_RS232_MODE = 0x9B,
+  RES_SET_RS232_MODE = 0x9C,
+  CMD_GET_ANALOG_VALUES = 0x9D,
+  RES_GET_ANALOG_VALUES = 0x9E,
+  CMD_SET_ANALOG_VALUES = 0x9F,
+  CMD_GET_CONNECTOR_BOARD_VERSION = 0xA1,
+  RES_GET_CONNECTOR_BOARD_VERSION = 0xA2,
+  CMD_GET_COOLING_STATUS = 0xA9,
+  RES_GET_COOLING_STATUS = 0xAA,
+  CMD_GET_TIME_DELAY = 0xC9,
+  RES_GET_TIME_DELAY = 0xCA,
+  CMD_SET_TIME_DELAY = 0xCB,
+  CMD_GET_VENTILATION_LEVEL = 0xCD,
+  RES_GET_VENTILATION_LEVEL = 0xCE,
+  CMD_SET_VENTILATION_LEVEL = 0xCF,
+  CMD_GET_TEMPERATURES = 0xD1,
+  RES_GET_TEMPERATURES = 0xD2,
+  CMD_SET_COMFORT_TEMPERATURE = 0xD3,
+  CMD_GET_STATUS = 0xD5,
+  RES_GET_STATUS = 0xD6,
+  CMD_SET_STATUS = 0xD7,
+  CMD_GET_FAULTS = 0xD9,
+  RES_GET_FAULTS = 0xDA,
+  CMD_RESET_AND_SELF_TEST = 0xDB,
+  CMD_GET_OPERATION_HOURS = 0xDD,
+  RES_GET_OPERATION_HOURS = 0xDE,
+  CMD_GET_BYPASS_CONTROL_STATUS = 0xDF,
+  RES_GET_BYPASS_CONTROL_STATUS = 0xE0,
+  CMD_GET_PREHEATING_STATUS = 0xE1,
+  RES_GET_PREHEATING_STATUS = 0xE2,
+  CMD_SET_FROST_PROTECTION = 0xE3,
+  CMD_GET_RF_STATUS = 0xE5,
+  RES_GET_RF_STATUS = 0xE6,
+  CMD_GET_LAST_8_TIMES_PREHEATING = 0xE9,
+  RES_GET_LAST_8_TIMES_PREHEATING = 0xEA,
+  CMD_EWT_POST_HEATING = 0xEB,
+  RES_EWT_POST_HEATING = 0xEC,
+  CMD_SET_EWT_POSTHEATING = 0xED,
+};
+
+// Data bytes of the commands that this component sends, and of the display that it reads.
+static constexpr uint8_t CMD_SET_LEVEL_LENGTH = 1;
+static constexpr uint8_t CMD_SET_ANALOG_VALUES_LENGTH = 19;
+static constexpr uint8_t CMD_SET_TIME_DELAY_LENGTH = 8;
+static constexpr uint8_t CMD_SET_VENTILATION_LEVEL_LENGTH = 9;
+static constexpr uint8_t CMD_SET_COMFORT_TEMPERATURE_LENGTH = 1;
+static constexpr uint8_t CMD_RESET_AND_SELF_TEST_LENGTH = 4;
+static constexpr uint8_t CMD_SET_FROST_PROTECTION_LENGTH = 2;
+static constexpr uint8_t CMD_SET_EWT_POSTHEATING_LENGTH = 5;
+static constexpr uint8_t CMD_CCEASE_BUTTON_STATUS_LENGTH = 7;
+static constexpr uint8_t CMD_SET_DISPLAY_LENGTH = 10;
+
+} // namespace comfoair
+} // namespace esphome
