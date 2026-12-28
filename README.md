@@ -99,7 +99,7 @@ substitutions:
 packages:
   level:
     url: https://github.com/Juxi98/comfoair-unleashed
-    ref: main
+    ref: v1.0.0
     files: [examples/easy.yaml]
 ```
 
@@ -203,13 +203,12 @@ The log of the ESP names the version that runs on it, for example `Component ver
 The option `component_version` shows it in Home Assistant. On `main`, changes made since the last version show the
 same number.
 
-- **Update:** press **Install** again. With `ref: main` ESPHome takes the newest version. It looks for
-  one once a day at most; `refresh: 0s` below `url:` makes it look every time. To stay on one state, use
-  the tag of a [published version](https://github.com/Juxi98/comfoair-unleashed/releases) or a commit as `ref`,
-  together with `refresh: never`.
+- **Update:** write the newest [published version](https://github.com/Juxi98/comfoair-unleashed/releases) into the
+  line `ref:`, for example `ref: v1.0.1`, and press **Install** again. With `ref: main` you also get what changed
+  after it. ESPHome looks for that once a day at most; `refresh: 0s` below `url:` makes it look every time.
 - **You use the original already?** Change `url` and `ref` below `external_components:` to the ones above, delete the
-  line `refresh: never` and the block `project:` if you have them, and install. The names of the options stay the
-  same, so your entities stay as they are.
+  block `project:` if you have it, and install. The names of the options stay the same, so your entities stay as
+  they are.
   [What is different then, and how to load a level](doc/questions.md#i-use-the-original-what-changes)
 
 What changed is in the [changelog](CHANGELOG.md).

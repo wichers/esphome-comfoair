@@ -5,8 +5,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# What every YAML on the pages loads. Set it to "v{version}" once the tags are published.
-REF = "main"
+# What every YAML on the pages loads.
+REF = "v{version}"
 LOADED = re.compile(r"url: https://github\.com/Juxi98/comfoair-unleashed\n\s+ref: (\S+)")
 
 
