@@ -1565,8 +1565,8 @@ protected:
     // automation that requests a control write. Wait until RX has been
     // mirrored and the existing display-ACK quiet window has ended.
     return !this->has_proxy_uart_ ||
-           (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && !this->proxy_msg_pending_ &&
-            !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
+           (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && this->proxy_rx_idx_ == 0 &&
+            !this->proxy_msg_pending_ && !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
   }
 
   void publish_observed_diagnostics_()
