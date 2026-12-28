@@ -63,6 +63,11 @@ CONF_CC_EASE_DISPLAY = "cc_ease_display"
 CONF_CC_EASE_DISPLAY_RAW = "cc_ease_display_raw"
 CONF_RESPONSE_AGE = "response_age"
 CONF_COMPONENT_VERSION = "component_version"
+CONF_BOOTLOADER_VERSION = "bootloader_version"
+CONF_FIRMWARE_VERSION = "firmware_version"
+CONF_CONNECTOR_BOARD_VERSION = "connector_board_version"
+CONF_CC_EASE_VERSION = "cc_ease_version"
+CONF_CC_LUXE_VERSION = "cc_luxe_version"
 CONF_COMMUNICATION_TIMEOUT = "communication_timeout"
 CONF_CLIMATE_TEMPERATURE_SOURCE = "climate_temperature_source"
 
@@ -101,6 +106,9 @@ CONF_SUPPLY_FAN_ACTIVE = "supply_fan_active"
 CONF_FILTER_STATUS = "filter_status"
 CONF_FILTER_STATUS_FULL = "filter_status_full"
 CONF_ERROR_STATUS = "error_status"
+CONF_LAST_ERROR = "last_error"
+CONF_SECOND_LAST_ERROR = "second_last_error"
+CONF_THIRD_LAST_ERROR = "third_last_error"
 CONF_FILTER_RESET = "filter_reset"
 CONF_ERROR_RESET = "error_reset"
 CONF_BYPASS_PRESENT = "bypass_present"
@@ -255,10 +263,18 @@ helper_comfoair = {
         CONF_CC_EASE_DISPLAY,
         CONF_CC_EASE_DISPLAY_RAW,
         CONF_COMPONENT_VERSION,
+        CONF_BOOTLOADER_VERSION,
+        CONF_FIRMWARE_VERSION,
+        CONF_CONNECTOR_BOARD_VERSION,
+        CONF_CC_EASE_VERSION,
+        CONF_CC_LUXE_VERSION,
         CONF_TYPE,
         CONF_SIZE,
         CONF_FILTER_STATUS,
         CONF_ERROR_STATUS,
+        CONF_LAST_ERROR,
+        CONF_SECOND_LAST_ERROR,
+        CONF_THIRD_LAST_ERROR,
         CONF_FROST_PROTECTION_LEVEL,
         CONF_PREHEATING_VALVE,
     ],
@@ -384,6 +400,26 @@ comfoair_sensors_schemas = cv.Schema(
             icon=ICON_INFORMATION,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
         ),
+        cv.Optional(CONF_BOOTLOADER_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_FIRMWARE_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_CONNECTOR_BOARD_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_CC_EASE_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_CC_LUXE_VERSION): text_sensor.text_sensor_schema(
+            icon=ICON_INFORMATION,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
         cv.Optional(CONF_TYPE): text_sensor.text_sensor_schema(
             icon=ICON_INFORMATION,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -394,6 +430,18 @@ comfoair_sensors_schemas = cv.Schema(
         ),
         cv.Optional(CONF_FILTER_STATUS): text_sensor.text_sensor_schema(icon=ICON_AIR_FILTER),
         cv.Optional(CONF_ERROR_STATUS): text_sensor.text_sensor_schema(icon=ICON_ALERT),
+        cv.Optional(CONF_LAST_ERROR): text_sensor.text_sensor_schema(
+            icon=ICON_ALERT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_SECOND_LAST_ERROR): text_sensor.text_sensor_schema(
+            icon=ICON_ALERT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
+        cv.Optional(CONF_THIRD_LAST_ERROR): text_sensor.text_sensor_schema(
+            icon=ICON_ALERT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+        ),
         cv.Optional(CONF_FROST_PROTECTION_LEVEL): text_sensor.text_sensor_schema(
             icon=ICON_INFORMATION,
         ),

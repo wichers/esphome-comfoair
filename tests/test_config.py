@@ -34,6 +34,8 @@ kitchen_hood_present postheating_present postheating_pwm_mode_present preheating
 bypass_valve_open preheating_state preheating_active summer_mode supply_fan_active
 frost_protection_active filter_status_full type size filter_status error_status
 frost_protection_level preheating_valve component_version cc_ease_display cc_ease_display_raw size_select sync_fan_levels
+bootloader_version firmware_version connector_board_version cc_ease_version cc_luxe_version
+last_error second_last_error third_last_error
 filter_reset error_reset
 """.split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
 ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
@@ -136,6 +138,24 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(version["component_version"]["name"], name)
         self.assertEqual(version["component_version"]["entity_category"], "diagnostic")
         self.assertFalse(version["component_version"].get("disabled_by_default", False))
+
+    def test_readonly_diagnostics_are_opt_in(self):
+        """Unit versions/history are optional and preserve existing entities."""
+        keys = (
+            "bootloader_version", "firmware_version", "connector_board_version",
+            "cc_ease_version", "cc_luxe_version", "last_error",
+            "second_last_error", "third_last_error",
+        )
+        result, generated = self.run_config(generate=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for key in keys:
+            self.assertNotIn(f"set_{key}(", generated)
+        # Passive history is legal without an existing fault/filter entity.
+        validated = self.validated_climate(entities={key: {"name": key} for key in keys})
+        for key in keys:
+            with self.subTest(key=key):
+                self.assertEqual(validated[key]["entity_category"], "diagnostic")
+                self.assertFalse(validated[key].get("disabled_by_default", False))
 
     def test_id_only_climate_is_internal(self):
         """An ID-only climate is valid but must not be exposed as a named entity."""

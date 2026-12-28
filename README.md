@@ -247,6 +247,49 @@ Installer-size and fan-tuning controls are opt-in. Read
 The examples include `connected` and `response_age` diagnostics; gate automations
 on serial communication status rather than ESP network availability alone.
 
+The following **optional read-only diagnostics** (inspired by
+[Juxi98/comfoair-unleashed](https://github.com/Juxi98/comfoair-unleashed), GPL-3.0)
+are available without changing the existing polling schedule or sending any
+control commands:
+
+```yaml
+# Under comfoair:
+bootloader_version:
+  name: Unit bootloader
+firmware_version:
+  name: Unit firmware
+connector_board_version:
+  name: Connector board revision
+cc_ease_version:
+  name: CC-Ease revision
+cc_luxe_version:
+  name: CC-Luxe revision
+last_error:
+  name: Last stored fault
+second_last_error:
+  name: Second-last stored fault
+third_last_error:
+  name: Third-last stored fault
+```
+
+Unit revisions come from the existing boot-time replies; short replies may
+report only the numeric revision. The two panel revision fields are reported
+by the connector board (not by an active panel query); absent or unknown values
+are shown as `Unknown`. These values are last-received information, not an
+online/installed-panel assertion.
+
+The history entries (P71–P73) are the last three fault slots in a single unit
+reply, not events stored by ESPHome. They use the existing periodic fault query
+when at least one of `error_status`, `filter_status`, or `filter_status_full`
+is configured. If none are configured, history-only entities are passive and
+will remain unknown until a valid fault reply is otherwise observed (e.g. via
+the existing proxy). `None` means no error in the fields reported by that
+reply; older units may not report the optional EA or higher A fault bytes.
+Use `connected` and `response_age` to assess the transport: diagnostic
+snapshots retain their last valid observations. New diagnostic snapshots are
+published after serial forwarding and the existing display-ACK quiet window,
+so an attached panel can briefly delay their availability.
+
 To expose the installer-size select explicitly:
 
 ```yaml
