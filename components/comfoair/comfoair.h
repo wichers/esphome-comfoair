@@ -2041,6 +2041,12 @@ protected:
   {
     if (!this->display_pending_)
       return;
+    // ESPHome on_value callbacks run synchronously. A slow callback must
+    // not consume the panel ACK opportunity or overlap an unfinished frame.
+    if (this->has_proxy_uart_ &&
+        (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 || this->proxy_rx_idx_ != 0 ||
+         this->proxy_msg_pending_ || this->in_display_quiet_window_() || this->uart_proxy_.available() != 0))
+      return;
     this->display_pending_ = false;
     if (this->display_raw_ != nullptr)
     {

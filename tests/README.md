@@ -50,8 +50,9 @@ invalid lengths and checksum, wrong UART direction, and unchanged forwarding.
 Both optional entities are checked through generated ESPHome registration;
 config tests keep the minimal and single-sensor cases separate. Multiple frames
 in one loop produce the latest display state, not a frame-by-frame recording.
-The synchronous `on_value` callback test also verifies that a local control
-request triggered by either sensor is queued until the panel ACK.
+The synchronous `on_value` callback test waits for a complete panel ACK,
+including a split ACK that crosses the quiet-window timeout. Even a slow
+650 ms automation from either sensor cannot send a control ahead of the ACK.
 
 ## What runs and what it proves
 

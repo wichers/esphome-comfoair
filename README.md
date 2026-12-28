@@ -285,6 +285,9 @@ These sensors **only observe** valid ten-byte `0x003C` frames received from
 the unit. They do not request a refresh, simulate a key press, or alter existing
 polling/ACK behaviour. A unit that never sends the frame produces no reading.
 Values are the last observation, not a connection-health or fan-control signal.
+With a proxy, publication waits until forwarding completes, the panel ACK
+window ends, and no transaction or partial frame remains. Continuous traffic
+can postpone updates indefinitely; only the latest valid frame is published.
 The interpretation uses [Juxi98's segment decoder](https://github.com/Juxi98/comfoair-unleashed/blob/c681600136d811dbb25ab12f34dffe9f07569f42/components/comfoair/frames.h)
 and ChristianGue's [CA350 Lux evidence](https://github.com/wichers/esphome-comfoair/issues/113).
 Unknown digit patterns show `?`. The physical proxy path and the meaning of all
