@@ -72,6 +72,7 @@ inline void run_protocol_tests()
   run_case("decoder rejects all short payloads", decoder_rejects_all_short_payloads);
   run_case("decoder reads versions", decoder_reads_versions);
   run_case("diagnostics mirror and ACK before control callbacks", diagnostics_forward_before_callbacks);
+  run_case("diagnostics wait for incomplete panel frames", diagnostics_waits_for_partial_panel_frame);
   run_case("decoder reads fans and zero period", decoder_reads_fans_and_zero_period);
   run_case("decoder restores bypass after undefined", decoder_restores_bypass_after_undefined);
   run_case("decoder reads bypass controller", decoder_reads_bypass_controller);

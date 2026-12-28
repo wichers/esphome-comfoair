@@ -289,8 +289,10 @@ the existing proxy). `None` means no error in the fields reported by that
 reply; older units may not report the optional EA or higher A fault bytes.
 Use `connected` and `response_age` to assess the transport: diagnostic
 snapshots retain their last valid observations. New diagnostic snapshots are
-published after serial forwarding and the existing display-ACK quiet window,
-so an attached panel can briefly delay their availability.
+published after serial forwarding and the existing display-ACK quiet window.
+Sustained continuous panel/ESP traffic or an unfinished panel frame may
+postpone publication indefinitely; pending snapshots are coalesced to the
+latest valid reply, not replayed as a history of ESPHome events.
 
 To expose the installer-size select explicitly:
 

@@ -207,6 +207,62 @@ inline void diagnostics_forward_before_callbacks()
   }
 }
 
+inline void diagnostics_waits_for_partial_panel_frame()
+{
+  using namespace esphome;
+  TestUART unit, panel;
+  TestComfoAir component;
+  component.set_uart_parent(&unit);
+  component.set_proxy_uart_component(&panel);
+  text_sensor::TextSensor firmware;
+  component.set_firmware_version(&firmware);
+  component.setup();
+
+  int callbacks = 0;
+  firmware.add_on_state_callback(
+      [&](const std::string &value)
+      {
+        ++callbacks;
+        CHECK(value == "v1.41 b0"); // latest snapshot, not an earlier one
+        CHECK(unit.output == wire_ack);
+        component.set_level(2);
+      });
+  const auto request = wire_frame(CMD_GET_FIRMWARE_VERSION, {});
+  const auto first = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 39, 0});
+  const auto second = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 40, 0});
+  const auto third = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 41, 0});
+
+  // Partial panel request, then an unsolicited complete unit frame. The
+  // observer must not run even when the UART queue is empty between bytes.
+  receive(component, panel, {request.begin(), request.begin() + 3});
+  receive(component, unit, first);
+  CHECK(panel.output == first && unit.output.empty() && !firmware.has_state());
+  receive(component, unit, second);
+  auto mirrored = first;
+  mirrored.insert(mirrored.end(), second.begin(), second.end());
+  CHECK(panel.output == mirrored && unit.output.empty() && callbacks == 0);
+  // Characterize an indefinitely unfinished panel request without inventing
+  // a new timeout policy or prematurely running a control callback.
+  for (uint8_t i = 0; i < 10; i++)
+  {
+    test_clock::advance(1000);
+    component.loop();
+    CHECK(callbacks == 0 && unit.output.empty());
+  }
+  receive(component, panel, {request.begin() + 3, request.end()});
+  CHECK(unit.output == request && callbacks == 0);
+  unit.output.clear();
+  receive(component, unit, third);
+  mirrored.insert(mirrored.end(), third.begin(), third.end());
+  CHECK(panel.output == mirrored && callbacks == 0);
+  receive(component, panel, wire_ack);
+  CHECK(callbacks == 1 && firmware.state == "v1.41 b0");
+  auto expected = wire_ack;
+  const auto control = wire_frame(CMD_SET_LEVEL, {2});
+  expected.insert(expected.end(), control.begin(), control.end());
+  CHECK(unit.output == expected);
+}
+
 inline void decoder_reads_fans_and_zero_period()
 {
   using namespace esphome;
