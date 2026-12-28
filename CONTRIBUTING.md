@@ -36,3 +36,14 @@ attach Wi-Fi/API/OTA/MQTT credentials or unredacted secrets.yaml.
 Maintainers: require passing ESPHome checks before merging. Contributors without
 repository administration access cannot configure branch rules. See
 [release instructions](doc/releases.md) for versioning and publication.
+
+
+## Supporting another ComfoAir unit
+
+Please propose changes as a pull request **here**. Forks are welcome as a Git workflow;
+keep the proposed support, tests and discussion linked from the relevant upstream issue.
+Give the exact unit, panel, firmware and wiring if known; say which results came from a
+real unit, a capture or a simulator. Add a row or evidence link to the
+[central matrix](doc/integration-unleashed.md#model-evidence). A basic read on one unit
+is not evidence for installer writes on every model. Only share relevant captures,
+without serial numbers, radio addresses, Wi-Fi credentials or other identifying data.

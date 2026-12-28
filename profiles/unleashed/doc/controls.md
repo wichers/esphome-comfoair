@@ -1,6 +1,6 @@
 # Controls
 
-The [levels](../README.md#3-choose-a-level) contain most of the options on this page. The examples show what you can
+The [levels](../REFERENCE.md#3-choose-a-level) contain most of the options on this page. The examples show what you can
 write below `comfoair:` in your own YAML, to add an option or to change one.
 
 ## Climate entity

@@ -6,7 +6,7 @@ the panel itself sends needs [more wiring](#hear-the-wall-panel). Use it to find
 out what a unit supports, to look for unknown messages, or to attach a capture
 to an issue. All known messages are listed in [protocol](protocol.md).
 
-The level [developer](../README.md#3-choose-a-level) contains the options below, and every level has `read_all_data`. In
+The level [developer](../REFERENCE.md#3-choose-a-level) contains the options below, and every level has `read_all_data`. In
 a YAML of your own write:
 
 ```yaml

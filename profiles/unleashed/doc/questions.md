@@ -10,9 +10,9 @@ Check in this order:
 2. Is the ground of the unit, of the adapter and of the ESP connected?
 3. Are the pins in the YAML the ones you used? On an ESP8266, is `baud_rate: 0` written under `logger:`?
 4. Does the adapter have a MAX3232 chip and is it connected to 3.3 V?
-5. Try another [connection of the unit](../README.md#1-hardware). In a cable of the type T568B, pin 1 of the RJ45
+5. Try another [connection of the unit](../REFERENCE.md#1-hardware). In a cable of the type T568B, pin 1 of the RJ45
    socket is white-orange, 2 orange, 3 white-green and 8 brown. With T568A the colours are different.
-6. Is your unit in the list of [supported models](../README.md#supported-models)? Units with RS485, Modbus or CAN
+6. Is your unit in the list of [supported models](../REFERENCE.md#supported-models)? Units with RS485, Modbus or CAN
    do not answer.
 
 If the unit has reported the fault A5 since you connected the ESP, do not power the adapter or the ESP from
@@ -20,7 +20,7 @@ the unit. Some units [did not like that](protocol.md#line-and-frames).
 
 ## Why do I not see the settings in Home Assistant?
 
-The level easy has none. In the [other levels](../README.md#3-choose-a-level) most of them are disabled at first:
+The level easy has none. In the [other levels](../REFERENCE.md#3-choose-a-level) most of them are disabled at first:
 open the device in Home Assistant, choose the entity there and enable it.
 
 ## Can I have every line in my own file?
@@ -32,8 +32,9 @@ the files in [examples](../examples). This also works with ESPHome versions befo
 external_components:
   - source:
       type: git
-      url: https://github.com/Juxi98/comfoair-unleashed
-      ref: v1.0.0
+      url: https://github.com/wichers/esphome-comfoair
+      ref: YOUR_REVIEWED_COMMIT
+      path: profiles/unleashed/components
     components: [comfoair]
 
 uart:
@@ -121,6 +122,6 @@ different:
   at least 16 for Low, 17 for Medium and 18 for High.
 - If you come from version 1.0.0 of the original: the lowest fan mode is called Quiet now, not Off.
 
-To load a [level](../README.md#3-choose-a-level), delete your block `external_components:` and the UART of the unit (one
+To load a [level](../REFERENCE.md#3-choose-a-level), delete your block `external_components:` and the UART of the unit (one
 for the wall panel stays), and add the lines of the README with your pins. Keep your block `comfoair:`. Its names win,
 so your entities and their history stay. Without it every entity gets a new name.

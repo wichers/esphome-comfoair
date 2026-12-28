@@ -17,7 +17,7 @@ Not confirmed, because no capture of them was found: `33`, `35`, `38`, `39`,
 ## Line and frames
 
 RS232, 9600 baud, 8 data bits, no parity, 1 stop bit. The
-[start page](../README.md#1-hardware) lists the pins of all three connections: the terminals are
+[start page](../REFERENCE.md#1-hardware) lists the pins of all three connections: the terminals are
 from the wiring diagram of the ComfoAir 160, the 9-pin socket from
 [an owner](https://community.home-assistant.io/t/173243/747) and
 [comfoair-esp32](https://github.com/hpralfi/comfoair-esp32). The RJ45 socket

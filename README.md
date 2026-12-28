@@ -1,5 +1,7 @@
 # ComfoAir
 
+Development: the [Unleashed integration and model evidence](doc/integration-unleashed.md) are tracked in this repository. Existing configurations still use the same component.
+
 ## Supported models
 
 This component implements the legacy ComfoAir serial protocol.

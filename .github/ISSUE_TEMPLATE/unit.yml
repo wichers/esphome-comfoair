@@ -1,0 +1,30 @@
+name: Device evidence
+description: Help maintain one support matrix for legacy ComfoAir units and panels.
+title: "Device report: "
+body:
+  - type: input
+    id: unit
+    attributes:
+      label: Unit, panel and firmware
+      description: Exact model as printed on the unit; omit serial numbers. Say “unknown” for versions you cannot see.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Installation
+      description: Component commit/tag, ESPHome version, ESP board, stable/experimental driver and direct/tap/proxy wiring.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What did you actually observe?
+      description: Distinguish real hardware, a prior capture, and host simulation. No reset, installer change, or active probe is required.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Optional scrubbed evidence or related PR
+      description: Relative timing and frame direction are useful. Remove credentials, RF IDs, addresses, serial numbers and other private details.

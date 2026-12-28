@@ -1,296 +1,34 @@
-# ComfoAir Unleashed
+# Unleashed integration profile (development only)
 
-[![ESPHome checks](https://github.com/Juxi98/comfoair-unleashed/actions/workflows/esphome.yml/badge.svg?branch=main)](https://github.com/Juxi98/comfoair-unleashed/actions/workflows/esphome.yml)
+This is the complete implementation and protocol test bench contributed by
+[Juxi98](https://github.com/Juxi98/comfoair-unleashed/tree/c681600136d811dbb25ab12f34dffe9f07569f42),
+with **different write and diagnostic defaults** in this repository. The normal
+external-component path still selects the production driver. Do not switch a
+working installation to this profile just to get the CC Ease text sensor.
 
-**Read and control an older Zehnder ComfoAir ventilation unit from Home Assistant.** ComfoAir Unleashed is an
-[ESPHome](https://esphome.io) component. An ESP32 on the RS232 port of the unit reads the temperatures, fans,
-filter, faults and settings, and changes the level and the settings. The wall panel may stay connected.
+For a reproducible **configuration check**, work in a pinned checkout and run:
 
-> [!IMPORTANT]
-> **Built on the work of [wichers](https://github.com/wichers):
-> [wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair).**
-> The component, its protocol code and the support for the different models come from wichers and
-> the contributors there. ComfoAir Unleashed is based on version 1.1.0 of the original and its
-> [pull request 112](https://github.com/wichers/esphome-comfoair/pull/112), has been modified since
-> December 2026, and [adds functions](#what-is-new-compared-with-the-original).
->
-> **ComfoAir Unleashed is tested on a ComfoAir 160 only.** The other models of this series use
-> the same protocol, so most of it should work there as well, but nobody has reported it yet.
-> **[Please tell us how it works on yours](#supported-models).**
-
-## Supported models
-
-| Models | Status | Protocol and support |
-| --- | --- | --- |
-| Zehnder ComfoAir 160 | **Tested** | ComfoAir serial protocol, firmware v1.40, with a ComfoSense 67 connected |
-| Zehnder ComfoAir 200, 350, 500, 550 | Should work, not tested | Same protocol. The original was tested on a [350](https://github.com/wichers/esphome-comfoair/blob/v1.1.0/doc/hardware.md) |
-| Zehnder ComfoD 300, 350, 450, 550 | Should work, not tested | Same protocol, supported by the original |
-| Zehnder WHR 930, WHR 950 | Should work, not tested | Same protocol, supported by the original. Old boards that send shorter answers are not supported |
-| Zehnder ComfoAir G90-300 | Not compatible | RS485/ComfoControl Avignon protocol; see [gunzebe/zehnder-comfoair-ha](https://github.com/gunzebe/zehnder-comfoair-ha) for a Home Assistant/MQTT alternative with an RS485 mode |
-| Zehnder ComfoAir E300, E400 | Not compatible | Modbus RTU/TCP; use [remmob/comfoair](https://github.com/remmob/comfoair) for Home Assistant support |
-| Zehnder ComfoAir Q350, Q450, Q600 | Not compatible | CAN; not supported by this component |
-
-The G90-300 can have a D-SUB socket that carries RS485 instead of RS232. A MAX3232 does not
-work there. Some WHR 950 and ComfoAir 350 Luxe have an RS485 connection beside RS232. That one does not work
-here either; use RS232.
-
-**Wall panels.** A ComfoSense or CC-Ease can stay connected to the unit. This was tested with a
-ComfoSense 67. The panel can also be connected [through the ESP](doc/recording.md#hear-the-wall-panel)
-(`proxy_uart`); that was not tested here.
-
-**Do you have another model?** Then your report is worth a lot, even if everything works. Install the YAML
-[below](#2-software), which changes no setting by itself, and fill in
-[this form](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=unit.yml). It says which button to press
-and what to copy. Your model then goes into the table.
-
-## How it works
-
-The ESP asks the unit one question every 2 seconds, so a round through all values takes about half a minute. When
-you change something, it sends the command, reads the setting back and then shows what the unit reports. After you
-change the level, the speed of the fans follows within a few seconds. Everything stays in your own network, and the
-unit keeps working by itself if the ESP is off.
-
-## Installation
-
-### 1. Hardware
-
-You need an ESP32 board (an ESP32-S3 or ESP8266 works as well), a small RS232 adapter board with a MAX3232 chip
-and pins for 3.3 V, GND, RX and TX (not a MAX485, and not a USB cable with an RS232 plug), and power for the ESP: a
-USB power supply, or a step-down converter that makes 5 V from a 12 V terminal of the unit.
-
-![Wiring: the RS232 output of the ComfoAir goes through the adapter to GPIO16 of the ESP32, GPIO17 goes through the adapter to the RS232 input, all grounds are connected, and a step-down converter makes 5 V for the ESP32 from the 12 V of the unit](doc/wiring.svg)
-
-Units have up to three places for RS232. Use one that is free:
-
-| | 9-pin socket (PC) | Terminals of the panel (marked KFB) | RJ45 socket |
-| --- | :---: | :---: | :---: |
-| RS232 out of the unit | 2 | 2 (TX) | 3 |
-| RS232 into the unit | 3 | 1 (RX) | 2 |
-| GND | 5 | GND | 8 |
-| 12 V | | 12V | 1 |
-
-- In the wiring diagram of the ComfoAir 160 the RJ45 socket is taken by the cable between the two boards of the
-  unit. Leave it there. On other units leave pins 4 to 7 of the RJ45 socket open, they lead straight to the
-  processor.
-- Not every unit has the 9-pin socket, and on some it does not answer.
-- Do not connect the ESP to terminals that a wall panel uses. Both would send on the same wire, and the panel can stop
-  working. On some units the RJ45 socket is on the same wires. If nothing else is free, connect the panel
-  [through the ESP](doc/recording.md#hear-the-wall-panel).
-- If no values arrive, two wires are often swapped: see [questions and answers](doc/questions.md#no-values-arrive-what-now).
-- **Power from the unit:** the manual shows 12 V at several terminals, but
-  [up to 38 V](doc/protocol.md#line-and-frames) were measured on other units. So it must be measured first, while the
-  unit has power. Leave that to an electrician, or use a USB power supply instead. Set the converter to 5 V before you
-  connect the ESP. Do not use it and USB at the same time. If the unit reports the fault A5 afterwards, change to USB.
-
-> [!CAUTION]
-> There is mains voltage inside the unit. Pull the plug before you open it. Never connect the RS232 wires or the
-> 12 V directly to the ESP, they can destroy it.
-
-### 2. Software
-
-If you do not have the ESPHome Device Builder yet, install it in Home Assistant under **Settings > Apps** (**Add-ons**
-in older versions). Create a device in it, open its YAML with **Edit** and add this at the end:
-
-```yaml
-substitutions:
-  comfoair_rx: GPIO16
-  comfoair_tx: GPIO17
-
-packages:
-  level:
-    url: https://github.com/Juxi98/comfoair-unleashed
-    ref: v1.0.0
-    files: [examples/easy.yaml]
+```sh
+python -m esphome config profiles/unleashed/tests/minimal.yaml
 ```
 
-These lines load the level **easy**. `substitutions:` and `packages:` may each be in the file only once. If your YAML
-already has one of them, add only the indented lines from here below it.
+Local configs point to `profiles/unleashed/components` rather than `components`.
+The domain is still `comfoair`: select **one source**, never load both on the
+same bus. The same domain does not guarantee identical entity IDs: preserve the
+node, name and object IDs, and compare the generated entities before migrating.
+There is no installer or field migration in this change.
 
-Enter the pins you use. GPIO16 and GPIO17 do not work on every board: use for example GPIO6 and GPIO7 on an ESP32-C3 or
-C6, and GPIO25 and GPIO26 on an ESP32-WROVER. On an ESP8266 use `RX` and `TX`, and write `baud_rate: 0` under
-`logger:`. USB uses the same two pins there, so do the first installation before you connect the adapter.
-
-This way needs ESPHome 2026.9.0 or newer. [Another way](doc/questions.md#can-i-have-every-line-in-my-own-file) keeps
-every line in your own file.
-
-Press **Install**, the first time over USB. About 15 seconds after the start the log shows the firmware of the
-unit, for example `Firmware CA350`. The temperatures need about a minute. Home Assistant finds the device by itself;
-add it under **Settings > Devices & services**. If "Connection to the unit" shows Connected, it works. If not, see
-[questions and answers](doc/questions.md#no-values-arrive-what-now).
-
-For each part, such as a preheater, there are two entities: "installed", and what it does now, such as "is heating".
-They change nothing, and show Off (the bypass: Closed) for a part your unit does not have.
-
-### 3. Choose a level
-
-Each level contains everything of the one before. Write its name into the line `files:`, for example
-`examples/advanced.yaml`, and install again.
-
-| Level | For whom | What it adds | Can something be changed by accident? |
-| --- | --- | --- | --- |
-| [easy](examples/easy.yaml) | everybody who starts | temperatures, fans, filter, faults, which parts are installed and active | no, only the level and the comfort temperature |
-| [advanced](examples/advanced.yaml) | users of the wall panel | boost, single fans, delays, filter interval, INIT, self-test, reset of the filter hours and faults | hardly: all controls except the boost and the two resets are disabled at first |
-| [installer](examples/installer.yaml) | installers | what the panel hides behind a code: fan speeds, installed parts, frost protection, analog inputs, last faults, operating hours, reset of all settings | only what you enable, but that can switch off parts of the unit |
-| [developer](examples/developer.yaml) | people who want to find out more | [recorder](#the-recorder), keys, panel lock, values nobody understands yet | the same. Keys can change settings, too |
-
-**Your installer has adjusted the unit to your home, above all the fan speeds. Write down the old values before you
-change one.** Settings are disabled in Home Assistant until you enable them at the device there. An ESP8266 has little
-memory, so use an ESP32 for installer and developer.
-
-> [!WARNING]
-> **Do you have a stove or open fireplace that takes its air from the room?** Running only the exhaust fan can draw
-> smoke into the room. So leave "Fans" (`balance_select`, from the level advanced on) disabled, do not add
-> `climate_fan_presets`, and never set only the supply fan to 0 %. In frost the unit can also stop the supply fan by
-> itself. This project is not a safety device. Ask a professional which safety device your stove needs, and read
-> [boost ventilation and single fans](doc/controls.md#boost-ventilation-and-single-fans).
-
-## Choose your values
-
-There are 245 options, see [the list](doc/entities.md). You can add single ones to a level, or change what it brings.
-Write `comfoair:` once at the end of your YAML, and below it for example:
-
-```yaml
-comfoair:
-  filter_hours: # one more value
-    name: Filter hours
-  outside_air_temperature: # another name
-    name: Garden
-  fireplace_present: !remove # leave it out
-```
-
-## Control the unit
-
-One entity is always there: the **climate entity**. In Home Assistant it looks like a thermostat. With it
-you choose the level and the comfort temperature.
-
-- The fan mode **Quiet** is the level **Absent** of the panel. The fans can still run slowly there.
-- **Auto** hands the choice to sensors that are connected to the unit. Without sensors the tested unit
-  goes to Absent. It is not the AUTO key of a ComfoSense.
-- The temperature shown is that of the supply air.
-- The comfort temperature does not heat. The unit uses it to decide when to open the bypass, a flap that leads the air
-  past the heat exchanger, for example on cool summer nights.
-
-These lines below `comfoair:` change it:
-
-```yaml
-comfoair:
-  climate_temperature_source: return_air # show the air that comes from the rooms
-  climate_absent_fan_mode: "Absent" # another name for Quiet
-  climate_off_mode: true # a mode Off that stops both fans
-  climate_auto_fan_mode: false # leave out Auto
-```
-
-Automations set the level with the action `climate.set_fan_mode` (`quiet`, `low`, `medium` or `high`). To read it as a
-number, use `ventilation_level`: Auto = -1, Absent = 0, Low = 1, Medium = 2, High = 3. Only the level developer brings
-it, otherwise [add it](#choose-your-values).
-
-If the serial connection fails, the filter and the fault keep their last value, so check first that `connected` is on.
-
-Boost ventilation, single fans, Off, keys, panel lock and installer settings are explained in
-[controls](doc/controls.md). Which menu of the wall panel is which option here is listed in
-[ComfoSense panel in Home Assistant](doc/comfosense.md).
-
-## The recorder
-
-The recorder shows the messages on the serial line and says what they mean. Use it to see what your unit
-supports, to look for unknown messages, or to help with a problem. **Read all data** is in every level: this button asks
-the unit once for everything it is known to report, and changes nothing. The rest comes with the level developer.
-[Recording](doc/recording.md) says how to use it, and which lines you must remove before you post them.
-
-## Update, or switch from the original
-
-The log of the ESP names the version that runs on it, for example `Component version: 1.0.0 (ComfoAir Unleashed)`.
-The option `component_version` shows it in Home Assistant. On `main`, changes made since the last version show the
-same number.
-
-- **Update:** write the newest [published version](https://github.com/Juxi98/comfoair-unleashed/releases) into the
-  line `ref:`, for example `ref: v1.0.1`, and press **Install** again. With `ref: main` you also get what changed
-  after it. ESPHome looks for that once a day at most; `refresh: 0s` below `url:` makes it look every time.
-- **You use the original already?** Change `url` and `ref` below `external_components:` to the ones above, delete the
-  block `project:` if you have it, and install. The names of the options stay the same, so your entities stay as
-  they are.
-  [What is different then, and how to load a level](doc/questions.md#i-use-the-original-what-changes)
-
-What changed is in the [changelog](CHANGELOG.md).
-
-## What is new compared with the original
-
-| Function | Original 1.2.1 | ComfoAir Unleashed |
-| --- | :---: | :---: |
-| Temperatures, fans, bypass, filter, faults, operating hours | yes | yes |
-| Climate entity for the level and the comfort temperature | yes | yes |
-| Set the fan speed of each level | 15 to 95 % | 15 to 100 %, and 0 % for Absent |
-| Set time delays, filter interval, frost protection level and installer options | only the unit size | yes |
-| Fault history, software versions, self-test, reset of all settings | versions, only in the log | yes |
-| Heat recovery efficiency in % | | yes |
-| Boost ventilation, like the party timer of the wall panel | | yes |
-| Run only the supply fan or only the exhaust fan | | yes |
-| Switch both fans off with the climate entity | | yes |
-| Start the commissioning (INIT), lock the wall panel | | yes |
-| Accessories such as analog inputs and post-heating. **Not tested** | some values | values and settings |
-| Send in the pauses of a ComfoSense, check a new level and new fan speeds, and send them again if they got lost | only reads them back | yes |
-| Wall panel connected through the ESP (`proxy_uart`) | yes | yes, not tested here |
-| Record and explain the messages on the serial line | | yes |
-| [Description of every known message](doc/protocol.md) | most of them, in the program code | yes |
-
-The [list of all options](doc/entities.md) says for each one whether it comes from the original or is new, and
-whether it was tested.
-
-**What it cannot do:** the weekly programs, the clock and switching a kitchen hood stay in the panel. Home
-Assistant can take over the weekly program with a schedule.
-
-### What is tested
-
-| Group | Functions |
+| Setting | Deliberate limit |
 | --- | --- |
-| **Works on the tested unit** | temperatures, fans, level, fan speeds, boost, single fans, Off, comfort temperature, filter interval, frost protection level, unit size, bypass installed, faults, operating hours, versions, self-test, INIT, panel lock, recorder |
-| **Included, not tried yet** | reset of the filter hours, of the faults and of all settings; weeks until the filter warning; some values of the display; most keys of a CC-Ease; `key_status`, `proxy_uart`, `tap_uart` |
-| **Does not work there** | changing the left or right type, the RS232 mode "PC only": the unit ignores both |
-| **Included, cannot be tested there** | 134 of the 245 options, for parts the tested unit does not have, such as a preheater, post-heater, ground heat exchanger, enthalpy exchanger, analog inputs, radio, kitchen hood, bathroom switch, cooling unit or CC-Ease |
+| `integration_writes: none` (default) | The ESP may poll known read commands and acknowledge responses. It cannot originate any setting write, press/release a panel key or change fan calibration. This is **not** a passive wire tap. |
+| `integration_writes: level_and_temperature` | Adds only ordinary levels 1–4 (not Auto/0) and comfort setpoints 12–29 °C. These were tested on the fake UART, not on a physical installation of this branch. |
+| `integration_raw_diagnostics: false` (default) | No raw frame catalogue, changed-frame export, radio identifiers or full read sweep. Normal decoded non-radio telemetry is still available. |
+| `integration_raw_diagnostics: true` | Allows the configured recorder features, including RF IDs and damaged raw bytes. The manual read-all action can poll up to 23 registers twice each; don’t describe it as a passive capture. Redact logs before sharing. |
+| `tap_uart` / `proxy_uart` | Different wiring. A tap listens to an extra line; a proxy **forwards real panel traffic**, including the operator’s commands. The ESP write guard does not and must not filter a real wall panel. Keep existing proxy installations on the stable driver pending capture. |
 
-Details are in the [release notes](RELEASE_NOTES.md#tested).
-
-## ESPHome versions and tests
-
-The automated tests run with ESPHome 2026.8.1, 2026.10.0, 2026.11.0 and 2026.12.2 and build firmware
-for ESP32-S3 and ESP32 with ESP-IDF, ESP32 with Arduino, and ESP8266. The tested unit runs with
-2026.12.2. Other versions may work as well.
-
-## Documentation
-
-| Page | Content |
-| --- | --- |
-| [Questions and answers](doc/questions.md) | no values, own YAML, temperatures, dashboard cards, without Home Assistant, switching from the original |
-| [All values and settings](doc/entities.md) | every option with a short explanation, and whether it was tested |
-| [Controls](doc/controls.md) | climate entity, boost ventilation, single fans, keys, panel lock, installer settings, communication status |
-| [ComfoSense panel in Home Assistant](doc/comfosense.md) | the menus and parameters of the panel, fault codes, maintenance, unit size, heat recovery |
-| [Accessories](doc/accessories.md) | analog inputs, radio input, ground heat exchanger, post-heating, kitchen hood, enthalpy exchanger. Not tested on a unit that has them |
-| [Recording](doc/recording.md) | the recorder in detail |
-| [Protocol](doc/protocol.md) | every known message, with sources |
-| [Open points](doc/open-points.md) | what the unit may still be able to do |
-| [Contributing](CONTRIBUTING.md), [tests](tests/README.md) | for developers |
-
-**Something does not work?** Please [write an issue here](https://github.com/Juxi98/comfoair-unleashed/issues/new/choose),
-not to wichers. Remove passwords and keys from what you post.
-
-## Credits
-
-**The original component is by [wichers](https://github.com/wichers) and
-[its contributors](https://github.com/wichers/esphome-comfoair/graphs/contributors). Without
-[wichers/esphome-comfoair](https://github.com/wichers/esphome-comfoair) there would be no ComfoAir
-Unleashed.** If it helps you, please [buy wichers a coffee](https://www.buymeacoffee.com/wichers).
-
-The parts of the original that are still in use, above all the message table, receiving, sending and the wall panel
-behind the ESP, were mainly written by Sven Arends, bruvv, Sławek Piotrowski, parsley, Georges Toth and wichers. Every
-change of the original up to version 1.1.0 and pull request 112 is in the history of this repository, under the name
-of its author.
-
-The sources are listed in the [protocol description](doc/protocol.md#sources). Thanks to everybody
-who published captures and descriptions.
-
-Copyright (C) 2019-2026 wichers and the contributors of esphome-comfoair, changes since December 2026
-copyright (C) 2026 Juxi98. ComfoAir Unleashed is a modified version under the same license as the original:
-[GPL-3.0](LICENSE). It comes without any warranty and without liability, as far as the law allows, see
-sections 15 and 16 of the license.
-
-This project is not connected with Zehnder. ComfoAir and ComfoSense are names of Zehnder products.
+Some configs in the [original feature guide](REFERENCE.md) describe controls
+that the lab can exercise, but **embedded builds intentionally refuse those
+writes**, even if the Home Assistant control is visible. There is no “allow
+everything” YAML option. The tests exercise every family with an in-memory
+UART. See the [integration matrix and exit gates](../../doc/integration-unleashed.md)
+before proposing that a family become a supported upstream feature.

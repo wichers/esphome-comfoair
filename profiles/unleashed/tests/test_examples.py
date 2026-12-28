@@ -15,7 +15,7 @@ from esphome.const import __version__ as ESPHOME_VERSION
 from test_config import ALL_ENTITIES
 
 ROOT = Path(__file__).resolve().parents[1]
-URL = "https://github.com/Juxi98/comfoair-unleashed"
+URL = "https://github.com/wichers/esphome-comfoair"
 LEVELS = ("easy", "advanced", "installer", "developer")
 KINDS = {key: kind for kind, keys in ALL_ENTITIES.items() for key in keys}
 CONTROLS = {key for key, kind in KINDS.items() if "sensor" not in kind}
@@ -84,16 +84,18 @@ class LevelTests(unittest.TestCase):
 
     def test_load(self):
         """The YAML of the pages loads each level from a copy of this repository."""
-        lines = yaml_with("README.md", URL)
+        lines = yaml_with("REFERENCE.md", URL)
         self.assertEqual(list(yaml.safe_load(lines)), ["substitutions", "packages"])
         cases = {level: lines.replace("/easy.yaml", f"/{level}.yaml") for level in LEVELS}
-        cases["changed"] = lines + yaml_with("README.md", "!remove")
+        cases["changed"] = lines + yaml_with("REFERENCE.md", "!remove")
         cases["own"] = yaml_with("doc/questions.md", URL)
         ref = re.search(r"ref: (\S+)", lines)[1]
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory) / "repository"
+            target = repository / "profiles/unleashed"
+            target.mkdir(parents=True)
             for folder in ("components", "examples"):
-                shutil.copytree(ROOT / folder, repository / folder)
+                shutil.copytree(ROOT / folder, target / folder)
             user = ("-c", "user.name=test", "-c", "user.email=test@example.com")
             for command in (
                 ("init", "-q", "-b", ref),

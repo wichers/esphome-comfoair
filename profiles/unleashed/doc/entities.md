@@ -1,6 +1,6 @@
 # All values and settings
 
-The four [levels](../README.md#3-choose-a-level) bring most of these options. You can add any other: write
+The four [levels](../REFERENCE.md#3-choose-a-level) bring most of these options. You can add any other: write
 `comfoair:` at the end of your YAML file, and the option below it, with two spaces at the start and a name:
 
 ```yaml
@@ -53,7 +53,7 @@ in winter. Not everything could be tested there, see the [release notes](../RELE
 | no such part | this unit does not have the part, or nothing is connected. So it cannot be tested here |
 
 You have a unit with one of these parts? Please
-[tell us what works](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=unit.yml).
+[tell us what works](https://github.com/wichers/esphome-comfoair/issues/new?template=unit.yml).
 
 What the unit may be able to do beyond this list: [open points](open-points.md).
 

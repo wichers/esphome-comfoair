@@ -8,9 +8,9 @@ used here; most are new in ComfoAir Unleashed.
 > **Nobody has tried ComfoAir Unleashed on a real accessory yet.** The new options were built from the Zehnder
 > manuals and the descriptions of the messages. The tested ComfoAir 160 has none of these
 > parts. All that could be tested there is that it answers when the ESP asks for their values. If you have one of them, please
-> [tell us what works](https://github.com/Juxi98/comfoair-unleashed/issues/new?template=unit.yml).
+> [tell us what works](https://github.com/wichers/esphome-comfoair/issues/new?template=unit.yml).
 
-You only need this page if your unit has such a part. Of the [levels](../README.md#3-choose-a-level), easy shows
+You only need this page if your unit has such a part. Of the [levels](../REFERENCE.md#3-choose-a-level), easy shows
 which parts are installed and active, installer has the settings and most readings, developer the rest except
 `rf_address` and `rf_device_id`. The [preheater](entities.md#preheater) and the
 [cooling unit](entities.md#accessories-ground-heat-exchanger-heating-cooling) have no section here; these links lead to
