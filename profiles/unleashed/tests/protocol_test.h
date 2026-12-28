@@ -137,6 +137,7 @@ public:
   {
     this->control_gap_ms_ = 0;
     this->synthetic_full_protocol_ = unrestricted_fake;
+    this->set_integration_raw_diagnostics(unrestricted_fake);
   }
   using ComfoAirComponent::integration_tx_allowed_;
 };
@@ -1912,6 +1913,25 @@ inline void run_integration_policy_tests()
   TestComfoAir observer(false);
   observer.set_uart_parent(&uart);
   const uint8_t value[] = {2, 0, 0, 0, 0, 0, 3};
+  // Neither valid nor broken frames enter an export queue unless the user
+  // explicitly opts in. A raw catalogue request must not start a poll sweep.
+  for (uint8_t b : expected_frame(RES_GET_RF_STATUS, {1, 2, 3, 4, 5, 6, 7}))
+    observer.recorder_.receive(FrameSource::UNIT, b);
+  auto broken = expected_frame(CMD_SEND_RF_COMMAND, {1, 2, 3});
+  broken[5] ^= 1;
+  for (uint8_t b : broken)
+    observer.recorder_.receive(FrameSource::UNIT, b);
+  CHECK(observer.recorder_.catalogue().records().empty());
+  CHECK(observer.recorder_.catalogue().damaged().empty());
+  observer.read_all_data();
+  CHECK(!observer.recorder_.reading());
+  observer.set_integration_raw_diagnostics(true);
+  for (uint8_t b : expected_frame(RES_GET_RF_STATUS, {1, 2, 3, 4, 5, 6, 7}))
+    observer.recorder_.receive(FrameSource::UNIT, b);
+  CHECK(observer.recorder_.catalogue().records().size() == 1);
+  observer.read_all_data();
+  CHECK(observer.recorder_.reading());
+  observer.set_integration_raw_diagnostics(false);
   for (int c = 0; c < 256; c++)
   {
     CHECK(!observer.integration_tx_allowed_(c, value, 1));

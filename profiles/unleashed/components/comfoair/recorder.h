@@ -185,6 +185,8 @@ private:
 class FrameRecorder
 {
 public:
+  void set_raw_diagnostics(bool enabled) { this->raw_diagnostics_ = enabled; }
+
   // --- Recording ---
 
   // One function for both callers: with a lambda in each, the parser is compiled twice.
@@ -351,6 +353,26 @@ private:
   void take_frame_(FrameSource source, uint8_t command, const uint8_t *data, uint8_t length, uint8_t acks = 0)
   {
     const uint32_t now = millis();
+    if (!this->raw_diagnostics_)
+    {
+      // Only decoded, explicitly selected non-radio observations escape this
+      // branch; neither unknown payloads nor RF addresses enter the catalogue,
+      // changed_frame queue or log. Never guess what a future frame contains.
+      if (command != CMD_GET_RF_COMMAND && command != CMD_SEND_RF_COMMAND)
+        this->publish_heard_(source, command, data, length);
+      if (this->panel_display_ != nullptr && source == FrameSource::UNIT && command == CMD_SET_DISPLAY &&
+          length == CMD_SET_DISPLAY_LENGTH &&
+          (!this->last_safe_display_valid_ || memcmp(this->last_safe_display_, data, CMD_SET_DISPLAY_LENGTH) != 0))
+      {
+        memcpy(this->last_safe_display_, data, CMD_SET_DISPLAY_LENGTH);
+        this->last_safe_display_valid_ = true;
+        char text[256];
+        TextWriter out(text, sizeof(text));
+        describe_display(data, out);
+        this->panel_display_->publish_state(text);
+      }
+      return;
+    }
     const bool changed = this->catalogue_.add(source, command, data, length, now);
     if (this->log_mode_ == FRAME_LOG_ALL || (changed && this->log_mode_ == FRAME_LOG_CHANGES))
     {
@@ -457,6 +479,8 @@ private:
 
   void take_damaged_(FrameSource source, const LineItem &item)
   {
+    if (!this->raw_diagnostics_)
+      return; // Cannot identify or safely redact a truncated frame.
     const uint32_t now = millis();
     this->catalogue_.add_damaged(source, item.raw, item.raw_length, item.reason, now, now - this->last_sent_at_);
     if (this->log_mode_ != FRAME_LOG_DISABLED)
@@ -565,6 +589,9 @@ private:
   }
 
   Line lines_[2]; // from the unit, from the panel
+  bool raw_diagnostics_{false};
+  bool last_safe_display_valid_{false};
+  uint8_t last_safe_display_[CMD_SET_DISPLAY_LENGTH]{};
   FrameCatalogue catalogue_;
   FrameLogMode log_mode_{FRAME_LOG_DISABLED};
   uint32_t log_lines_{0};
@@ -598,6 +625,7 @@ private:
 class FrameRecorder
 {
 public:
+  void set_raw_diagnostics(bool) {}
   void receive(FrameSource, uint8_t) {}
   void sent(uint8_t, const uint8_t *, uint8_t, bool) {}
   void loop() {}

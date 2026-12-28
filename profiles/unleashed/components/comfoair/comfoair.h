@@ -289,6 +289,11 @@ class ComfoAirComponent : public climate::Climate, public PollingComponent, publ
 
 public:
   // No ESP-originated unit setting writes by default on the integration branch.
+  void set_integration_raw_diagnostics(bool enabled)
+  {
+    this->integration_raw_diagnostics_ = enabled;
+    this->recorder_.set_raw_diagnostics(enabled);
+  }
   void set_integration_basic_writes(bool enabled) { this->integration_basic_writes_ = enabled; }
 
   // Poll every 2000 ms
@@ -823,6 +828,8 @@ protected:
       this->refresh_faults_ = this->needed_(CMD_GET_FAULTS);
       break;
     case ACTION_READ_ALL_DATA:
+      if (!this->integration_raw_diagnostics_)
+        return; // Active catalogue sweeps must be explicitly opted in.
       this->recorder_.start_readout();
       this->update_deferred_ = true;
       break;
@@ -1645,6 +1652,7 @@ protected:
 #ifdef USE_HOST
   bool synthetic_full_protocol_{false};
 #endif
+  bool integration_raw_diagnostics_{false};
   bool integration_basic_writes_{false};
   bool integration_tx_allowed_(uint8_t command, const uint8_t *data, uint8_t length) const
   {
@@ -1699,7 +1707,7 @@ protected:
   void txMessageTo_(uart::UARTDevice &dst, uint8_t message_au8[])
   {
 #if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE
-    if (message_au8[2] == 0)
+    if (!this->integration_raw_diagnostics_ || message_au8[2] == 0)
     {
       ESP_LOGV(TAG, "TX 0x%02X", message_au8[1]);
     }
@@ -1865,7 +1873,7 @@ protected:
       {
         char hex[MAX_MESSAGE_SIZE * 3];
         ESP_LOGD(TAG, "RX length mismatch for command 0x%02X: expected %u data bytes, frame %s", rxBuffer[1],
-                 rxBuffer[2], format_hex_pretty_to(hex, raw, raw_length, ' '));
+                 rxBuffer[2], this->integration_raw_diagnostics_ ? format_hex_pretty_to(hex, raw, raw_length, ' ') : "redacted");
         return_val = RX_STATUS_RECEIVED_INVALID_MESSAGE;
         *index_u8 = 0U;
       }
@@ -1897,6 +1905,8 @@ protected:
   void log_undecoded_reply_(uint8_t command, const uint8_t *data, uint8_t length)
   {
 #if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_VERBOSE
+    if (!this->integration_raw_diagnostics_)
+      return;
     uint32_t hash = 2166136261u; // FNV-1a
     for (uint8_t i = 0; i < length; i++)
       hash = (hash ^ data[i]) * 16777619u;
@@ -2002,7 +2012,8 @@ protected:
     if (reply.read != nullptr)
       (this->*reply.read)(data, length);
     // The reply to a request has the next number, and so has the write command after it.
-    this->accessories_.decode(number, data, length, this->is_queued_(number + 1));
+    if (number != RES_GET_RF_STATUS || this->integration_raw_diagnostics_)
+      this->accessories_.decode(number, data, length, this->is_queued_(number + 1));
     this->last_valid_response_ = millis();
     this->has_valid_response_ = true;
     return true;
