@@ -182,6 +182,49 @@ inline void check_passive_ccease()
   }
 }
 
+// ESPHome on_value callbacks run synchronously. An unsolicited display frame
+// can arrive while the proxy is idle; a normal control callback must not take
+// ownership before the frame has been forwarded to the panel.
+inline void check_ccease_callback_mirror()
+{
+  using namespace esphome;
+  using namespace esphome::comfoair;
+  for (bool raw : {false, true})
+  {
+    TestUART unit, panel;
+    TestComfoAir component;
+    component.set_uart_parent(&unit);
+    component.set_proxy_uart_component(&panel);
+    text_sensor::TextSensor text;
+    if (raw)
+      component.set_cc_ease_display_raw(&text);
+    else
+      component.set_cc_ease_display(&text);
+    component.setup();
+
+    const auto frame = wire_frame(0x3C, {0x82, 0x0E, 0xE6, 0x66, 0x07, 0x5B, 0, 0, 0, 0xE0});
+    int callbacks = 0;
+    text.add_on_state_callback([&](const std::string &)
+    {
+      CHECK(panel.output == frame && unit.output.empty());
+      ++callbacks;
+      component.set_level(2);
+    });
+    receive(component, unit, frame);
+    CHECK(callbacks == 1 && panel.output == frame && unit.output.empty() && component.queued_command_count_ == 1);
+
+    // The requested control write waits for the display ACK, rather than
+    // racing it or being sent before the observed frame is mirrored.
+    receive(component, panel, wire_ack);
+    CHECK(unit.output == wire_ack);
+    component.loop();
+    auto expected = wire_ack;
+    const auto command = wire_frame(CMD_SET_LEVEL, {2});
+    expected.insert(expected.end(), command.begin(), command.end());
+    CHECK(unit.output == expected && component.queued_command_count_ == 0);
+  }
+}
+
 // Optional entities must never add a poll. Compare complete on-wire traffic
 // with/without either sensor across startup and multiple regular poll rounds.
 inline void check_ccease_poll_parity()
