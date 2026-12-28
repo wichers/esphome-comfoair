@@ -3,6 +3,7 @@
 #include "protocol_ccease.h"
 #include "protocol_controls.h"
 #include "protocol_decoders.h"
+#include "protocol_efficiencies.h"
 #include "protocol_frames.h"
 #include "protocol_proxy.h"
 
@@ -71,6 +72,8 @@ inline void run_protocol_tests()
   run_case("proxy intermediate ack preserves read owner", proxy_intermediate_ack_preserves_read_owner);
   run_case("decoder rejects all short payloads", decoder_rejects_all_short_payloads);
   run_case("decoder reads versions", decoder_reads_versions);
+  run_case("diagnostics mirror and ACK before control callbacks", diagnostics_forward_before_callbacks);
+  run_case("diagnostics wait for incomplete panel frames", diagnostics_waits_for_partial_panel_frame);
   run_case("decoder reads fans and zero period", decoder_reads_fans_and_zero_period);
   run_case("decoder restores bypass after undefined", decoder_restores_bypass_after_undefined);
   run_case("decoder reads bypass controller", decoder_reads_bypass_controller);
@@ -79,6 +82,14 @@ inline void run_protocol_tests()
   run_case("decoder reads faults and filter status", decoder_reads_faults_and_filter_status);
   run_case("decoder resets and polls faults", decoder_resets_and_polls_faults);
   run_case("decoder reads function bits", decoder_reads_function_bits);
+  run_case("efficiency waits for all required observations", efficiencies_requires_all_inputs);
+  run_case("efficiency rejects invalid values and unsafe operating states", efficiencies_rejects_bad_inputs);
+  run_case("efficiency expires each independent input", efficiencies_expires_each_input);
+  run_case("efficiency handles clock wrap without changing polls", efficiencies_clock_wrap_and_poll_schedule);
+  run_case("efficiency callbacks cannot race a mirrored reply ACK", efficiencies_proxy_callbacks_preserve_ack);
+  run_case("efficiency expires while proxy transaction remains active", efficiencies_expire_during_busy_proxy);
+  run_case("efficiency slow callback preserves already-buffered proxy reply",
+           efficiencies_slow_busy_callback_never_loses_buffered_reply);
   run_case("decoder reads hours", decoder_reads_hours);
   run_case("decoder reads preheating and frost", decoder_reads_preheating_and_frost);
   run_case("decoder reads delays", decoder_reads_delays);

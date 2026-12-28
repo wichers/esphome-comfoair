@@ -53,6 +53,214 @@ inline void decoder_reads_versions()
   CHECK(component.connector_board_version_[1] == 12);
   CHECK(component.bootloader_version_received_ && component.firmware_version_received_ &&
         component.connector_board_version_received_);
+
+  text_sensor::TextSensor bootloader, firmware, connector, ease, luxe;
+  component.set_bootloader_version(&bootloader);
+  component.set_firmware_version(&firmware);
+  component.set_connector_board_version(&connector);
+  component.set_cc_ease_version(&ease);
+  component.set_cc_luxe_version(&luxe);
+  CHECK(!bootloader.has_state() && !firmware.has_state() && !connector.has_state() && !ease.has_state() &&
+        !luxe.has_state());
+  auto decode_wire = [&](uint8_t command, const std::vector<uint8_t> &data)
+  {
+    fixture.uart.output.clear();
+    receive(component, fixture.uart, wire_frame(command, data));
+    CHECK(fixture.uart.output == wire_ack); // diagnostics add no response or control TX
+  };
+  decode_wire(RES_GET_BOOTLOADER_VERSION, {3, 70, 32, 'C', 'A', '1', '6', '0', ' ', ' ', ' ', ' ', ' '});
+  CHECK(bootloader.state == "CA160 v3.70 b32");
+  decode_wire(RES_GET_FIRMWARE_VERSION, {1, 40, 0, 'C', 'A', '1', '6', '0', 0x00, 0xFF, 0x00, 0xFF, 0xFF});
+  CHECK(firmware.state == "CA160 v1.40 b0");
+  decode_wire(RES_GET_CONNECTOR_BOARD_VERSION, {2, 12, 'C', 'o', 'n', 'n', 'e', 'c', 't', 'o', 'r', ' ', 0x27, 0x10});
+  CHECK(connector.state == "Connector v2.12" && ease.state == "v2.07" && luxe.state == "v1.00");
+
+  // Lengths are allowed to shrink or grow. A partial label isn't a known name.
+  for (size_t length = 3; length < 13; length++)
+  {
+    std::vector<uint8_t> truncated_name(length, 'X');
+    truncated_name[0] = 4;
+    truncated_name[1] = 9;
+    truncated_name[2] = 1;
+    decode_wire(RES_GET_BOOTLOADER_VERSION, truncated_name);
+    CHECK(bootloader.state == "v4.09 b1" && component.bootloader_version_[3] == 0);
+    decode_wire(RES_GET_FIRMWARE_VERSION, truncated_name);
+    CHECK(firmware.state == "v4.09 b1" && component.firmware_version_[3] == 0);
+  }
+  for (size_t length = 2; length < 14; length++)
+  {
+    std::vector<uint8_t> data(length, 'X');
+    data[0] = 2;
+    data[1] = 25;
+    if (length == 13)
+      data[12] = 0x31;
+    decode_wire(RES_GET_CONNECTOR_BOARD_VERSION, data);
+    CHECK(connector.state == (length >= 12 ? "XXXXXXXXXX v2.25" : "v2.25"));
+    CHECK(ease.state == (length == 13 ? "v3.01" : "Unknown") && luxe.state == "Unknown");
+  }
+  decode_wire(RES_GET_CONNECTOR_BOARD_VERSION, {2, 12, 'C', 0, 'X', ' ', ' ', ' ', ' ', ' ', ' ', ' ', 0, 0xFF});
+  CHECK(connector.state == "v2.12" && ease.state == "Unknown" && luxe.state == "Unknown");
+  decode_wire(RES_GET_FIRMWARE_VERSION, {1, 40, 0, 'C', 0x1B, 'X', ' ', ' ', ' ', ' ', ' ', ' ', ' '});
+  CHECK(firmware.state == "v1.40 b0");
+  // Unknown revision bytes do not become plausible-looking versions.
+  decode_wire(RES_GET_BOOTLOADER_VERSION, {0xFF, 8, 1});
+  CHECK(bootloader.state == "Unknown");
+  decode_wire(RES_GET_FIRMWARE_VERSION, {1, 0xFF, 0});
+  CHECK(firmware.state == "Unknown");
+  decode_wire(RES_GET_CONNECTOR_BOARD_VERSION, {0, 0xFF});
+  CHECK(connector.state == "Unknown" && ease.state == "Unknown" && luxe.state == "Unknown");
+
+  // All too-short responses still get the pre-existing transport ACK but cannot publish.
+  for (const auto &entry : std::initializer_list<std::pair<uint8_t, uint8_t>>{
+           {RES_GET_BOOTLOADER_VERSION, 3}, {RES_GET_FIRMWARE_VERSION, 3}, {RES_GET_CONNECTOR_BOARD_VERSION, 2}})
+    for (uint8_t length = 0; length < entry.second; length++)
+    {
+      decode_wire(entry.first, std::vector<uint8_t>(length, 1));
+      CHECK(bootloader.state == "Unknown" && firmware.state == "Unknown" && connector.state == "Unknown");
+    }
+
+  // A damaged complete wire frame and an incomplete frame are not observations.
+  auto damaged = wire_frame(RES_GET_FIRMWARE_VERSION, {9, 1, 1});
+  damaged[damaged.size() - 3] ^= 0x40; // checksum
+  fixture.uart.output.clear();
+  receive(component, fixture.uart, damaged);
+  CHECK(fixture.uart.output.empty() && firmware.state == "Unknown");
+  auto incomplete = wire_frame(RES_GET_BOOTLOADER_VERSION, {9, 1, 1});
+  incomplete.resize(incomplete.size() - 1);
+  receive(component, fixture.uart, incomplete);
+  CHECK(fixture.uart.output.empty() && bootloader.state == "Unknown");
+}
+
+inline void diagnostics_forward_before_callbacks()
+{
+  using namespace esphome;
+  using namespace esphome::comfoair;
+  for (uint8_t command :
+       {RES_GET_BOOTLOADER_VERSION, RES_GET_FIRMWARE_VERSION, RES_GET_CONNECTOR_BOARD_VERSION, RES_GET_FAULTS})
+  {
+    for (bool owned : {false, true})
+    {
+      TestUART unit, panel;
+      TestComfoAir component;
+      component.set_uart_parent(&unit);
+      component.set_proxy_uart_component(&panel);
+      text_sensor::TextSensor observation;
+      switch (command)
+      {
+      case RES_GET_BOOTLOADER_VERSION:
+        component.set_bootloader_version(&observation);
+        break;
+      case RES_GET_FIRMWARE_VERSION:
+        component.set_firmware_version(&observation);
+        break;
+      case RES_GET_CONNECTOR_BOARD_VERSION:
+        component.set_connector_board_version(&observation);
+        break;
+      default:
+        component.set_last_error(&observation);
+        break;
+      }
+      component.setup();
+      const uint8_t requested = command - 1;
+      if (owned)
+      {
+        const auto request = wire_frame(requested, {});
+        receive(component, panel, request);
+        CHECK(unit.output == request && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+        unit.output.clear();
+        receive(component, unit, wire_ack); // intermediate ACK does not release read ownership
+        CHECK(panel.output == wire_ack && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+        panel.output.clear();
+      }
+      const auto frame = wire_frame(command, command == RES_GET_FAULTS ? std::vector<uint8_t>{0, 0, 1, 0, 0, 0, 0, 0, 0}
+                                                                       : std::vector<uint8_t>{1, 40, 0});
+      int callback_calls = 0;
+      observation.add_on_state_callback(
+          [&](const std::string &state)
+          {
+            ++callback_calls;
+            CHECK(state == (command == RES_GET_FAULTS                    ? "A1"
+                            : command == RES_GET_CONNECTOR_BOARD_VERSION ? "v1.40"
+                                                                         : "v1.40 b0"));
+            CHECK(panel.output == frame);
+            CHECK(unit.output == wire_ack); // display ACK already forwarded, no new local command yet
+            test_clock::advance(650);       // a slow automation cannot preempt the in-flight response
+            component.set_level(2);
+          });
+
+      // The response must be mirrored byte-for-byte, including unsolicited
+      // frames received while IDLE. No callback or local TX until ACK.
+      receive(component, unit, frame);
+      CHECK(panel.output == frame && unit.output.empty());
+      CHECK(callback_calls == 0 && !observation.has_state());
+      test_clock::advance(100);
+      component.loop();
+      CHECK(callback_calls == 0 && unit.output.empty());
+
+      receive(component, panel, wire_ack);
+      auto expected = wire_ack;
+      const auto control = wire_frame(CMD_SET_LEVEL, {2});
+      expected.insert(expected.end(), control.begin(), control.end());
+      CHECK(callback_calls == 1 && observation.has_state());
+      CHECK(unit.output == expected && panel.output == frame);
+    }
+  }
+}
+
+inline void diagnostics_waits_for_partial_panel_frame()
+{
+  using namespace esphome;
+  TestUART unit, panel;
+  TestComfoAir component;
+  component.set_uart_parent(&unit);
+  component.set_proxy_uart_component(&panel);
+  text_sensor::TextSensor firmware;
+  component.set_firmware_version(&firmware);
+  component.setup();
+
+  int callbacks = 0;
+  firmware.add_on_state_callback(
+      [&](const std::string &value)
+      {
+        ++callbacks;
+        CHECK(value == "v1.41 b0"); // latest snapshot, not an earlier one
+        CHECK(unit.output == wire_ack);
+        component.set_level(2);
+      });
+  const auto request = wire_frame(CMD_GET_FIRMWARE_VERSION, {});
+  const auto first = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 39, 0});
+  const auto second = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 40, 0});
+  const auto third = wire_frame(RES_GET_FIRMWARE_VERSION, {1, 41, 0});
+
+  // Partial panel request, then an unsolicited complete unit frame. The
+  // observer must not run even when the UART queue is empty between bytes.
+  receive(component, panel, {request.begin(), request.begin() + 3});
+  receive(component, unit, first);
+  CHECK(panel.output == first && unit.output.empty() && !firmware.has_state());
+  receive(component, unit, second);
+  auto mirrored = first;
+  mirrored.insert(mirrored.end(), second.begin(), second.end());
+  CHECK(panel.output == mirrored && unit.output.empty() && callbacks == 0);
+  // Characterize an indefinitely unfinished panel request without inventing
+  // a new timeout policy or prematurely running a control callback.
+  for (uint8_t i = 0; i < 10; i++)
+  {
+    test_clock::advance(1000);
+    component.loop();
+    CHECK(callbacks == 0 && unit.output.empty());
+  }
+  receive(component, panel, {request.begin() + 3, request.end()});
+  CHECK(unit.output == request && callbacks == 0);
+  unit.output.clear();
+  receive(component, unit, third);
+  mirrored.insert(mirrored.end(), third.begin(), third.end());
+  CHECK(panel.output == mirrored && callbacks == 0);
+  receive(component, panel, wire_ack);
+  CHECK(callbacks == 1 && firmware.state == "v1.41 b0");
+  auto expected = wire_ack;
+  const auto control = wire_frame(CMD_SET_LEVEL, {2});
+  expected.insert(expected.end(), control.begin(), control.end());
+  CHECK(unit.output == expected);
 }
 
 inline void decoder_reads_fans_and_zero_period()
@@ -285,6 +493,33 @@ inline void decoder_reads_faults_and_filter_status()
   decode_in_buffer(RES_GET_FAULTS, {0x01, 0, 0, 0, 0, 0, 0, 0, 0});
   CHECK(errors.state == "A1" && filter.state == "Ok" && !full.state);
 
+  text_sensor::TextSensor last, second, third;
+  component.set_last_error(&last);
+  component.set_second_last_error(&second);
+  component.set_third_last_error(&third);
+  CHECK(!last.has_state() && !second.has_state() && !third.has_state());
+  // Exercise all optional lengths using exact-sized payloads in the decoder.
+  // Each history slot deliberately contains distinct A/E/EA/high-A codes.
+  const std::vector<uint8_t> history = {1, 2, 2, 4, 4, 8, 8, 16, 0, 1, 2, 4, 8, 1, 0x80, 0x40, 0x02};
+  for (uint8_t length = 17; length >= 9; length--)
+  {
+    std::vector<uint8_t> message{0, RES_GET_FAULTS, length};
+    message.insert(message.end(), history.begin(), history.begin() + length);
+    CHECK(component.parseRxMessage_(message.data()));
+    component.publish_observed_diagnostics_();
+    const auto expected = [length](const std::string &base, uint8_t index, const char *ea, const char *high)
+    { return base + (length >= 10 + index ? ea : "") + (length >= 14 + index ? high : ""); };
+    CHECK(errors.state == expected("A1, E2", 0, ", EA1", ", A9"));
+    CHECK(last.state == expected("A2, E3", 1, ", EA2", ", A0"));
+    CHECK(second.state == expected("A3, E4", 2, ", EA3", ", A15"));
+    CHECK(third.state == expected("A4, E5", 3, ", EA4", ", A10"));
+    CHECK(filter.state == "Ok" && !full.state);
+  }
+  // An all-zero history snapshot clears the old entries; short replies cannot
+  // reuse previous optional bytes. The current fault continues unchanged.
+  fixture.decode(RES_GET_FAULTS, {1, 0, 0, 0, 0, 0, 0, 0, 0});
+  CHECK(errors.state == "A1" && last.state == "None" && second.state == "None" && third.state == "None");
+
   // A short fault payload in a valid frame gets an ACK but changes no state.
   for (uint8_t length : {0, 8})
   {
@@ -293,7 +528,22 @@ inline void decoder_reads_faults_and_filter_status()
     receive(component, uart, wire_frame(RES_GET_FAULTS, payload));
     CHECK(uart.output == std::vector<uint8_t>({7, 0xF3}));
     CHECK(errors.state == "A1" && filter.state == "Ok" && !full.state);
+    CHECK(last.state == "None" && second.state == "None" && third.state == "None");
   }
+
+  auto full_frame = wire_frame(RES_GET_FAULTS, history);
+  uart.output.clear();
+  receive(component, uart, full_frame);
+  CHECK(uart.output == wire_ack && last.state == "A2, E3, EA2, A0" && third.state == "A4, E5, EA4, A10");
+  auto malformed = wire_frame(RES_GET_FAULTS, std::vector<uint8_t>(9, 0));
+  malformed[malformed.size() - 3] ^= 0x40;
+  uart.output.clear();
+  receive(component, uart, malformed);
+  CHECK(uart.output.empty() && last.state == "A2, E3, EA2, A0");
+  auto incomplete = wire_frame(RES_GET_FAULTS, std::vector<uint8_t>(17, 0));
+  incomplete.resize(incomplete.size() - 1);
+  receive(component, uart, incomplete);
+  CHECK(uart.output.empty() && last.state == "A2, E3, EA2, A0");
 }
 
 inline void decoder_resets_and_polls_faults()
@@ -330,6 +580,38 @@ inline void decoder_resets_and_polls_faults()
     poller.update();
     CHECK(poll_uart.output ==
           std::vector<uint8_t>({7, 0xF0, 0, CMD_GET_FAULTS, 0, uint8_t(0xAD + CMD_GET_FAULTS), 7, 0x0F}));
+  }
+  // Diagnostic-only configuration is passive. Compare two full schedules, with
+  // and without existing fault telemetry. No request is inserted, skipped or repeated.
+  for (bool existing_poll : {false, true})
+  {
+    DecoderFixture baseline, observed;
+    text_sensor::TextSensor errors[2], diagnostics[8];
+    if (existing_poll)
+    {
+      baseline.component.set_error_status(&errors[0]);
+      observed.component.set_error_status(&errors[1]);
+    }
+    observed.component.set_bootloader_version(&diagnostics[0]);
+    observed.component.set_firmware_version(&diagnostics[1]);
+    observed.component.set_connector_board_version(&diagnostics[2]);
+    observed.component.set_cc_ease_version(&diagnostics[3]);
+    observed.component.set_cc_luxe_version(&diagnostics[4]);
+    observed.component.set_last_error(&diagnostics[5]);
+    observed.component.set_second_last_error(&diagnostics[6]);
+    observed.component.set_third_last_error(&diagnostics[7]);
+    for (uint8_t i = 0; i < 40; i++)
+    {
+      baseline.uart.output.clear();
+      observed.uart.output.clear();
+      baseline.component.update();
+      observed.component.update();
+      CHECK(baseline.uart.output == observed.uart.output);
+    }
+    // Even history-only configs can observe fault frames already on the bus.
+    observed.uart.output.clear();
+    receive(observed.component, observed.uart, wire_frame(RES_GET_FAULTS, {0, 0, 1, 0, 0, 0, 0, 0, 0}));
+    CHECK(observed.uart.output == wire_ack && diagnostics[5].state == "A1");
   }
 }
 

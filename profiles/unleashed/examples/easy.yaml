@@ -1,0 +1,98 @@
+# ComfoAir Unleashed, level 1: easy
+#
+# For everybody who starts. It shows what the unit does and which parts it has. You can only
+# choose the level and the comfort temperature, so nobody changes by accident what the installer
+# adjusted. The next level is advanced.yaml.
+#
+# You do not have to copy this file, the README shows the few lines that load it. What you write
+# below "comfoair:" in your own YAML is added, and wins over what stands here.
+
+esphome:
+  min_version: 2026.9.0 # older versions do not find the component beside this file
+
+substitutions:
+  comfoair_rx: GPIO16
+  comfoair_tx: GPIO17
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [comfoair]
+
+uart:
+  - id: uart_bus
+    rx_pin: ${comfoair_rx}
+    tx_pin: ${comfoair_tx}
+    baud_rate: 9600
+
+comfoair:
+  name: Ventilation
+  uart_id: uart_bus
+
+  connected:
+    name: Connection to the unit
+  outside_air_temperature:
+    name: Outside air
+  supply_air_temperature:
+    name: Supply air
+  return_air_temperature:
+    name: Return air
+  exhaust_air_temperature:
+    name: Exhaust air
+  intake_fan_speed:
+    name: Supply fan
+  exhaust_fan_speed:
+    name: Exhaust fan
+  heat_recovery_efficiency:
+    name: Heat recovery
+    filters:
+      - throttle_average: 60s
+  filter_status_full:
+    name: Filter full
+  error_status:
+    name: Fault
+
+  # Two entities for each part: what the installer has set, and whether it is active now.
+  # They change nothing. If the unit does not have a part, both stay off.
+  bypass_present:
+    name: Bypass installed
+  bypass_valve_open:
+    name: Bypass
+  preheating_present:
+    name: Preheater installed
+  preheating_active:
+    name: Preheater is heating
+    device_class: "" # On and Off instead of Hot and Normal
+  postheating_present:
+    name: Post-heater installed
+  p93_active:
+    name: Post-heater is heating
+    entity_category: "" # beside the preheater, not under Diagnostic
+  ewt_present:
+    name: Ground heat exchanger installed
+  p92_active:
+    name: Ground heat exchanger is in use
+    entity_category: ""
+  kitchen_hood_present:
+    name: Kitchen hood installed
+  p96_active:
+    name: Kitchen hood is running
+    entity_category: ""
+  fireplace_present:
+    name: Fireplace control installed
+  p90_active:
+    name: Fireplace control is active
+    entity_category: ""
+  enthalpy_present:
+    name: Enthalpy exchanger installed
+  p97_active:
+    name: Enthalpy exchanger is active
+    entity_category: ""
+
+  size:
+    name: Unit size
+  firmware_version:
+    name: Firmware
+  read_all_data: # only asks, for a report of your unit
+    name: Read all data

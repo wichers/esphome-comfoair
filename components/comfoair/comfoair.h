@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace esphome
 {
@@ -359,19 +360,31 @@ public:
 
     if (this->has_proxy_uart_)
     {
+      // A synchronous efficiency callback may have occupied this loop while
+      // an in-flight reply arrived. Give already-buffered RX one normal read
+      // before releasing its owner; no extra grace when nothing has arrived.
+      const bool transaction_expired =
+          this->bus_owner_ != BusOwner::IDLE && (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS;
+      const bool partial_expired = this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
+                                   (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS;
+      const bool buffered_after_callback = (transaction_expired || partial_expired) && this->efficiency_resume_rx_ &&
+                                           !this->efficiency_resume_used_ && this->available() != 0;
+      this->efficiency_resume_rx_ = false;
+      if (buffered_after_callback)
+        this->efficiency_resume_used_ = true;
       // A partial unit frame blocks the bus (see try_acquire_bus_), so drop it
       // when the transaction times out or when the unit stops sending mid-frame.
-      if (this->bus_owner_ != BusOwner::IDLE && (millis() - this->bus_busy_since_) > BUS_TRANSACTION_TIMEOUT_MS)
+      if (transaction_expired && !buffered_after_callback)
       {
         ESP_LOGW(TAG, "Unit bus transaction timeout (owner=%u), releasing", static_cast<unsigned>(this->bus_owner_));
         this->caRxIdx_u8 = 0;
         this->release_bus_();
       }
-      else if (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 != 0 &&
-               (millis() - this->last_unit_rx_) > BUS_TRANSACTION_TIMEOUT_MS)
+      else if (partial_expired && !buffered_after_callback)
       {
         ESP_LOGW(TAG, "Dropping incomplete unit frame (%u bytes)", this->caRxIdx_u8);
         this->caRxIdx_u8 = 0;
+        this->efficiency_resume_used_ = false;
       }
       this->flush_pending_proxy_command_();
       this->flush_queued_commands_();
@@ -383,30 +396,32 @@ public:
     // Finish forwarding before publishing sensor callbacks.
     this->publish_display_();
 #endif
+    this->publish_observed_diagnostics_();
+    this->publish_efficiencies_();
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
 
+  // Unit revision fields and fault history inspired by Juxi98/comfoair-unleashed
+  // (GPL-3.0). These diagnostics only observe already received responses.
   void log_bootloader_version_()
   {
-    const uint8_t *p = this->bootloader_version_;
-    ESP_LOGCONFIG(TAG, "  Bootloader %.10s v%0d.%02d b%2d", p + 3, p[0], p[1], p[2]);
+    ESP_LOGCONFIG(TAG, "  Bootloader %s", format_unit_version_(this->bootloader_version_, true).c_str());
   }
 
   void log_firmware_version_()
   {
-    const uint8_t *p = this->firmware_version_;
-    ESP_LOGCONFIG(TAG, "  Firmware %.10s v%0d.%02d b%2d", p + 3, p[0], p[1], p[2]);
+    ESP_LOGCONFIG(TAG, "  Firmware %s", format_unit_version_(this->firmware_version_, true).c_str());
   }
 
   void log_connector_board_version_()
   {
+    ESP_LOGCONFIG(TAG, "  Connector Board %s", format_unit_version_(this->connector_board_version_, false).c_str());
     const uint8_t *p = this->connector_board_version_;
-    ESP_LOGCONFIG(TAG, "  Connector Board %.10s v%0d.%02d", p + 2, p[0], p[1]);
-    if (p[12] != 0)
-      ESP_LOGCONFIG(TAG, "  CC-Ease v%0d.%02d", p[12] >> 4, p[12] & 0x0f);
-    if (p[13] != 0)
-      ESP_LOGCONFIG(TAG, "  CC-Luxe v%0d.%02d", p[13] >> 4, p[13] & 0x0f);
+    if (p[12] != 0 && p[12] != 0xFF)
+      ESP_LOGCONFIG(TAG, "  CC-Ease %s", format_panel_version_(p[12]).c_str());
+    if (p[13] != 0 && p[13] != 0xFF)
+      ESP_LOGCONFIG(TAG, "  CC-Luxe %s", format_panel_version_(p[13]).c_str());
   }
 
   void reset_errors(void) { reset_errors_(false, true); }
@@ -873,31 +888,46 @@ protected:
     switch (msg_command_u8)
     {
     case RES_GET_BOOTLOADER_VERSION:
-      memcpy(bootloader_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(bootloader_version_)));
+      cache_version_(bootloader_version_, msg_data, msg_length_u8, true);
       if (!bootloader_version_received_)
       {
         bootloader_version_received_ = true;
         log_bootloader_version_();
       }
+      if (bootloader_version != nullptr)
+        this->diagnostic_versions_pending_ |= 0x01;
       break;
     case RES_GET_FIRMWARE_VERSION:
-      memcpy(firmware_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(firmware_version_)));
+      cache_version_(firmware_version_, msg_data, msg_length_u8, true);
       if (!firmware_version_received_)
       {
         firmware_version_received_ = true;
         log_firmware_version_();
       }
+      if (firmware_version != nullptr)
+        this->diagnostic_versions_pending_ |= 0x02;
       break;
     case RES_GET_CONNECTOR_BOARD_VERSION:
-      memcpy(connector_board_version_, msg_data, std::min<size_t>(msg_length_u8, sizeof(connector_board_version_)));
+      cache_version_(connector_board_version_, msg_data, msg_length_u8, false);
       if (!connector_board_version_received_)
       {
         connector_board_version_received_ = true;
         log_connector_board_version_();
       }
+      if (connector_board_version != nullptr || cc_ease_version != nullptr || cc_luxe_version != nullptr)
+        this->diagnostic_versions_pending_ |= 0x04;
       break;
     case RES_GET_FAN_STATUS:
     {
+      if (this->efficiency_enabled_())
+      {
+        const uint16_t supply_period = static_cast<uint16_t>(msg_data[2] << 8 | msg_data[3]);
+        const uint16_t exhaust_period = static_cast<uint16_t>(msg_data[4] << 8 | msg_data[5]);
+        this->efficiency_fans_.confirmed = msg_data[0] > 0 && msg_data[0] <= 100 && msg_data[1] > 0 &&
+                                           msg_data[1] <= 100 && supply_period != 0 && supply_period != 0xFFFF &&
+                                           exhaust_period != 0 && exhaust_period != 0xFFFF;
+        this->efficiency_fans_.received_at = millis();
+      }
       if (intake_fan_speed != nullptr)
       {
         intake_fan_speed->publish_state(msg_data[0]);
@@ -922,6 +952,11 @@ protected:
     {
       // 0xFF means unknown, not fully open.
       const uint8_t bypass = msg_data[0];
+      if (this->efficiency_enabled_())
+      {
+        this->efficiency_bypass_.confirmed = bypass == 0;
+        this->efficiency_bypass_.received_at = millis();
+      }
       if (bypass_valve != nullptr)
       {
         bypass_valve->publish_state(bypass == 0xFF ? NAN : bypass);
@@ -1078,6 +1113,10 @@ protected:
 
       publish_state();
 
+      // A newer report of an inactive/unknown supply fan vetoes earlier tachometer data.
+      if (this->efficiency_enabled_() && msg_data[9] != 1)
+        this->efficiency_fans_.confirmed = false;
+
       // Supply air fan active (1 = active / 0 = inactive)
       if (supply_fan_active != nullptr)
       {
@@ -1094,15 +1133,13 @@ protected:
         filter_status->publish_state(status == 0 ? "Ok" : (status == 1 ? "Full" : "Unknown"));
       }
       if (error_status != nullptr)
+        error_status->publish_state(decode_fault_entry_(msg_data, msg_length_u8, 0));
+      if (last_error != nullptr || second_last_error != nullptr || third_last_error != nullptr)
       {
-        std::string faults;
-        this->append_fault_bits_(faults, msg_data[0], "A", 1);
-        this->append_fault_bits_(faults, msg_data[1], "E", 1);
-        if (msg_length_u8 >= 10)
-          this->append_fault_bits_(faults, msg_data[9], "EA", 1);
-        if (msg_length_u8 >= 14)
-          this->append_fault_ahigh_(faults, msg_data[13]);
-        error_status->publish_state(faults.empty() ? "None" : faults);
+        // Store only the defined length. An invalid reply leaves the snapshot
+        // untouched; multiple valid replies in a busy cycle coalesce to the latest.
+        this->diagnostic_faults_length_ = std::min<size_t>(msg_length_u8, sizeof(this->diagnostic_faults_));
+        memcpy(this->diagnostic_faults_, msg_data, this->diagnostic_faults_length_);
       }
       // Keep the binary sensor unknown when the protocol does not report a valid OK/full value.
       if (filter_status_full != nullptr && status <= 1)
@@ -1113,6 +1150,18 @@ protected:
     }
     case RES_GET_TEMPERATURES:
     {
+      if (this->efficiency_enabled_())
+      {
+        // Use the presence-bearing D2 reply, not the four unqualified values in 0x10.
+        this->efficiency_temperature_mask_ = msg_data[5] & 0x0F;
+        this->efficiency_temperatures_at_ = millis();
+        for (uint8_t i = 0; i < 4; i++)
+        {
+          this->efficiency_temperatures_[i] = msg_data[1 + i];
+          if (msg_data[1 + i] == 0xFF)
+            this->efficiency_temperature_mask_ &= ~(1u << i);
+        }
+      }
       // comfort temperature
       target_temperature = (float)msg_data[0] / 2.0f - 20.0f;
 
@@ -1368,6 +1417,12 @@ protected:
     }
     case RES_GET_PREHEATING_STATUS:
     {
+      if (this->efficiency_enabled_())
+      {
+        // Only a confirmed inactive frost guard and preheater are usable.
+        this->efficiency_frost_clear_.confirmed = msg_data[1] == 0 && msg_data[2] == 0;
+        this->efficiency_frost_clear_.received_at = millis();
+      }
       if (preheating_valve != nullptr)
       {
         std::string name_preheating_valve;
@@ -1478,6 +1533,11 @@ protected:
     }
     this->last_valid_response_ = millis();
     this->has_valid_response_ = true;
+    if (this->efficiency_enabled_())
+    {
+      this->efficiency_update_pending_ = true;
+      this->efficiency_temperature_pending_ |= msg_command_u8 == RES_GET_TEMPERATURES;
+    }
     return true;
   }
 
@@ -1558,6 +1618,211 @@ protected:
       this->target_temperature = NAN;
       this->publish_state();
     }
+  }
+
+  bool safe_to_publish_observation_()
+  {
+    // Publishing an ESPHome entity may synchronously run a YAML on_value
+    // automation that requests a control write. Wait until RX has been
+    // mirrored and the existing display-ACK quiet window has ended.
+    return !this->has_proxy_uart_ ||
+           (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && this->proxy_rx_idx_ == 0 &&
+            !this->proxy_msg_pending_ && !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
+  }
+
+  void publish_observed_diagnostics_()
+  {
+    if ((this->diagnostic_versions_pending_ == 0 && this->diagnostic_faults_length_ == 0) ||
+        !this->safe_to_publish_observation_())
+      return;
+
+    const uint8_t versions = this->diagnostic_versions_pending_;
+    this->diagnostic_versions_pending_ = 0;
+    if ((versions & 0x01) && bootloader_version != nullptr)
+      bootloader_version->publish_state(format_unit_version_(bootloader_version_, true));
+    if ((versions & 0x02) && firmware_version != nullptr)
+      firmware_version->publish_state(format_unit_version_(firmware_version_, true));
+    if (versions & 0x04)
+    {
+      if (connector_board_version != nullptr)
+        connector_board_version->publish_state(format_unit_version_(connector_board_version_, false));
+      // Bytes 12 and 13 are optional packed revisions, not live panel queries.
+      if (cc_ease_version != nullptr)
+        cc_ease_version->publish_state(format_panel_version_(connector_board_version_[12]));
+      if (cc_luxe_version != nullptr)
+        cc_luxe_version->publish_state(format_panel_version_(connector_board_version_[13]));
+    }
+    const uint8_t length = this->diagnostic_faults_length_;
+    this->diagnostic_faults_length_ = 0;
+    if (length != 0)
+    {
+      text_sensor::TextSensor *entries[] = {last_error, second_last_error, third_last_error};
+      for (uint8_t i = 0; i < 3; i++)
+        if (entries[i] != nullptr)
+          entries[i]->publish_state(decode_fault_entry_(this->diagnostic_faults_, length, i + 1));
+    }
+  }
+
+  // Temperature-ratio estimates inspired by Juxi98/comfoair-unleashed
+  // (GPL-3.0). Inputs are independent observations from already-scheduled replies.
+  struct EfficiencyConfirmation
+  {
+    uint32_t received_at{0};
+    bool confirmed{false};
+  };
+
+  bool efficiency_enabled_() const
+  {
+    return this->heat_recovery_efficiency != nullptr || this->supply_air_efficiency != nullptr;
+  }
+
+  void publish_efficiencies_()
+  {
+    if (!this->efficiency_enabled_())
+      return;
+    const uint32_t now = millis();
+    if (!this->efficiency_update_pending_ && now - this->efficiency_evaluated_at_ < 1000)
+      return;
+    this->efficiency_evaluated_at_ = now;
+    this->efficiency_update_pending_ = false;
+    const bool temperature_update = this->efficiency_temperature_pending_;
+    this->efficiency_temperature_pending_ = false;
+
+    // Unlike the last-known version/history snapshots, a live numeric
+    // estimate must expire even if continuous proxy traffic keeps it busy.
+    // Finish receive/forwarding first, then defer any user callback's ESP
+    // write through the existing control queue, never changing RX ownership.
+    const bool awaiting_ack = this->in_display_quiet_window_();
+    const bool rx_in_progress = this->has_proxy_uart_ && (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0);
+    this->efficiency_publishing_ = true;
+    this->update_efficiencies_(now, temperature_update);
+    this->efficiency_publishing_ = false;
+    if (rx_in_progress && millis() != now)
+      this->efficiency_resume_rx_ = true;
+    // A user callback could exceed the quiet window. Give the panel its
+    // normal ACK opportunity after returning instead of racing that ACK.
+    if (awaiting_ack && !this->in_display_quiet_window_())
+    {
+      const uint32_t resumed_at = millis();
+      this->last_display_frame_ = resumed_at != 0 ? resumed_at : UINT32_MAX;
+    }
+  }
+
+  void update_efficiencies_(uint32_t now, bool temperature_update)
+  {
+    // Default sweep is 20-22 s; bound each input to one sweep plus modest
+    // tolerance, or the user's shorter communication timeout. Unsigned ages
+    // also work across millis() wrap; expiration clears the validity flags.
+    const uint32_t max_age = std::min<uint32_t>(30000, this->communication_timeout_);
+    EfficiencyConfirmation *checks[] = {&this->efficiency_fans_, &this->efficiency_bypass_,
+                                        &this->efficiency_frost_clear_};
+    bool valid = true;
+    for (auto *check : checks)
+    {
+      if (now - check->received_at > max_age)
+        check->confirmed = false;
+      valid &= check->confirmed;
+    }
+    if (now - this->efficiency_temperatures_at_ > max_age)
+      this->efficiency_temperature_mask_ = 0;
+
+    // D2 temperatures are all in the same frame and have 0.5 C increments.
+    // The offsets cancel in each difference. Do not clamp an implausible
+    // ratio or let a too-small/reversed temperature delta look meaningful.
+    const uint8_t *t = this->efficiency_temperatures_;
+    const int delta = int(t[2]) - int(t[0]);
+    valid &= (this->efficiency_temperature_mask_ & 0x05) == 0x05 && delta >= 10;
+    auto estimate = [&](uint8_t presence, int change)
+    {
+      if (!valid || (this->efficiency_temperature_mask_ & presence) == 0 || change < 0 || change > delta)
+        return NAN;
+      return 100.0f * change / delta;
+    };
+
+    auto publish = [&](sensor::Sensor *sensor, float value)
+    {
+      if (sensor == nullptr)
+        return;
+      const float previous = sensor->get_raw_state();
+      if (temperature_update || (!std::isnan(value) && value != previous) ||
+          (std::isnan(value) && !std::isnan(previous)))
+        sensor->publish_state(value);
+    };
+
+    publish(this->heat_recovery_efficiency, estimate(0x08, int(t[2]) - int(t[3])));
+    publish(this->supply_air_efficiency, estimate(0x02, int(t[1]) - int(t[0])));
+  }
+
+  template <size_t N> void cache_version_(uint8_t (&version)[N], const uint8_t *data, uint8_t length, bool has_beta)
+  {
+    // Older/shorter replies are valid but must never retain suffix bytes from
+    // a previous full reply. Only decode the complete documented name field.
+    const size_t revision_length = has_beta ? 3 : 2;
+    memset(version, 0, N);
+    memcpy(version, data, std::min<size_t>(length, N));
+    if (length < revision_length + 10)
+      memset(version + revision_length, 0, 10);
+  }
+
+  std::string format_unit_version_(const uint8_t *version, bool has_beta) const
+  {
+    if (version[0] == 0xFF || version[1] == 0xFF || (has_beta && version[2] == 0xFF))
+      return "Unknown";
+
+    // Names are fixed-width ASCII, possibly NUL/FF/space-padded. Do not let
+    // an unknown label or serial control character leak into the entity/log.
+    const uint8_t *label = version + (has_beta ? 3 : 2);
+    std::string name;
+    bool ended = false;
+    for (size_t i = 0; i < 10; i++)
+    {
+      uint8_t c = label[i];
+      if (c == 0 || c == 0xFF)
+        ended = true;
+      else if (c < 0x20 || c > 0x7E || (ended && c != ' '))
+      {
+        name.clear();
+        break;
+      }
+      else if (!ended)
+        name += static_cast<char>(c);
+    }
+    while (!name.empty() && name.back() == ' ')
+      name.pop_back();
+
+    char revision[32];
+    if (has_beta)
+      snprintf(revision, sizeof(revision), "v%u.%02u b%u", static_cast<unsigned>(version[0]),
+               static_cast<unsigned>(version[1]), static_cast<unsigned>(version[2]));
+    else
+      snprintf(revision, sizeof(revision), "v%u.%02u", static_cast<unsigned>(version[0]),
+               static_cast<unsigned>(version[1]));
+    return name.empty() ? std::string(revision) : name + " " + revision;
+  }
+
+  std::string format_panel_version_(uint8_t packed) const
+  {
+    // Absent and all-ones revisions do not establish an installed panel.
+    if (packed == 0 || packed == 0xFF)
+      return "Unknown";
+    char revision[16];
+    snprintf(revision, sizeof(revision), "v%u.%02u", static_cast<unsigned>(packed >> 4),
+             static_cast<unsigned>(packed & 0x0F));
+    return revision;
+  }
+
+  std::string decode_fault_entry_(const uint8_t *data, uint8_t length, uint8_t index) const
+  {
+    // Index 0 is the live fault; 1..3 are the stored history entries.
+    // The parser already enforces a minimum of nine data bytes.
+    std::string faults;
+    this->append_fault_bits_(faults, data[2 * index], "A", 1);
+    this->append_fault_bits_(faults, data[2 * index + 1], "E", 1);
+    if (length >= 10 + index)
+      this->append_fault_bits_(faults, data[9 + index], "EA", 1);
+    if (length >= 14 + index)
+      this->append_fault_ahigh_(faults, data[13 + index]);
+    return faults.empty() ? "None" : faults;
   }
 
   void append_fault_bits_(std::string &out, uint8_t bits, const char *prefix, int start_num) const
@@ -1808,10 +2073,12 @@ protected:
   {
     if (!this->has_proxy_uart_)
       return true;
-    if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0)
+    if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 ||
+        (who == BusOwner::ESP && this->efficiency_publishing_))
       return false;
     this->bus_owner_ = who;
     this->bus_busy_since_ = millis();
+    this->efficiency_resume_used_ = false;
     return true;
   }
 
@@ -1853,6 +2120,7 @@ protected:
   {
     this->bus_owner_ = BusOwner::IDLE;
     this->expected_reply_ = 0;
+    this->efficiency_resume_used_ = false;
   }
 
   void send_ack_to_(uart::UARTDevice &dst)
@@ -2043,9 +2311,7 @@ protected:
       return;
     // ESPHome on_value callbacks run synchronously. A slow callback must
     // not consume the panel ACK opportunity or overlap an unfinished frame.
-    if (this->has_proxy_uart_ &&
-        (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 || this->proxy_rx_idx_ != 0 ||
-         this->proxy_msg_pending_ || this->in_display_quiet_window_() || this->uart_proxy_.available() != 0))
+    if (!this->safe_to_publish_observation_())
       return;
     this->display_pending_ = false;
     if (this->display_raw_ != nullptr)
@@ -2069,6 +2335,20 @@ protected:
   uint8_t bootloader_version_[13]{0};
   uint8_t firmware_version_[13]{0};
   uint8_t connector_board_version_[14]{0};
+  uint8_t diagnostic_versions_pending_{0};
+  uint8_t diagnostic_faults_length_{0};
+  uint8_t diagnostic_faults_[17]{};
+
+  EfficiencyConfirmation efficiency_fans_, efficiency_bypass_, efficiency_frost_clear_;
+  uint32_t efficiency_temperatures_at_{0};
+  uint8_t efficiency_temperature_mask_{0};
+  uint8_t efficiency_temperatures_[4]{};
+  uint32_t efficiency_evaluated_at_{0};
+  bool efficiency_update_pending_{false};
+  bool efficiency_temperature_pending_{false};
+  bool efficiency_publishing_{false};
+  bool efficiency_resume_rx_{false};
+  bool efficiency_resume_used_{false};
 
 public:
   binary_sensor::BinarySensor *connected{nullptr};
@@ -2077,6 +2357,14 @@ public:
   text_sensor::TextSensor *size{nullptr};
   text_sensor::TextSensor *filter_status{nullptr};
   text_sensor::TextSensor *error_status{nullptr};
+  text_sensor::TextSensor *bootloader_version{nullptr};
+  text_sensor::TextSensor *firmware_version{nullptr};
+  text_sensor::TextSensor *connector_board_version{nullptr};
+  text_sensor::TextSensor *cc_ease_version{nullptr};
+  text_sensor::TextSensor *cc_luxe_version{nullptr};
+  text_sensor::TextSensor *last_error{nullptr};
+  text_sensor::TextSensor *second_last_error{nullptr};
+  text_sensor::TextSensor *third_last_error{nullptr};
   binary_sensor::BinarySensor *filter_status_full{nullptr};
   text_sensor::TextSensor *frost_protection_level{nullptr};
   text_sensor::TextSensor *preheating_valve{nullptr};
@@ -2089,6 +2377,8 @@ public:
   sensor::Sensor *supply_air_temperature{nullptr};
   sensor::Sensor *return_air_temperature{nullptr};
   sensor::Sensor *exhaust_air_temperature{nullptr};
+  sensor::Sensor *heat_recovery_efficiency{nullptr};
+  sensor::Sensor *supply_air_efficiency{nullptr};
   sensor::Sensor *enthalpy_temperature{nullptr};
   sensor::Sensor *ewt_temperature{nullptr};
   sensor::Sensor *reheating_temperature{nullptr};
@@ -2241,6 +2531,8 @@ public:
   {
     this->exhaust_air_temperature = exhaust_air_temperature;
   };
+  void set_heat_recovery_efficiency(sensor::Sensor *sensor) { this->heat_recovery_efficiency = sensor; }
+  void set_supply_air_efficiency(sensor::Sensor *sensor) { this->supply_air_efficiency = sensor; }
   void set_enthalpy_temperature(sensor::Sensor *enthalpy_temperature)
   {
     this->enthalpy_temperature = enthalpy_temperature;
@@ -2406,6 +2698,14 @@ public:
       button->set_parent(this);
   }
   void set_error_status(text_sensor::TextSensor *sensor) { this->error_status = sensor; }
+  void set_bootloader_version(text_sensor::TextSensor *sensor) { this->bootloader_version = sensor; }
+  void set_firmware_version(text_sensor::TextSensor *sensor) { this->firmware_version = sensor; }
+  void set_connector_board_version(text_sensor::TextSensor *sensor) { this->connector_board_version = sensor; }
+  void set_cc_ease_version(text_sensor::TextSensor *sensor) { this->cc_ease_version = sensor; }
+  void set_cc_luxe_version(text_sensor::TextSensor *sensor) { this->cc_luxe_version = sensor; }
+  void set_last_error(text_sensor::TextSensor *sensor) { this->last_error = sensor; }
+  void set_second_last_error(text_sensor::TextSensor *sensor) { this->second_last_error = sensor; }
+  void set_third_last_error(text_sensor::TextSensor *sensor) { this->third_last_error = sensor; }
   void set_filter_reset(ComfoAirFilterResetButton *button)
   {
     this->filter_reset_button_ = button;

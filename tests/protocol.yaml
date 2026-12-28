@@ -12,6 +12,7 @@ esphome:
     - protocol_support.h
     - protocol_controls.h
     - protocol_decoders.h
+    - protocol_efficiencies.h
     - protocol_frames.h
     - protocol_proxy.h
     - protocol_test.h

@@ -71,6 +71,7 @@ public:
   using ComfoAirComponent::firmware_version_received_;
   using ComfoAirComponent::last_command_sent_;
   using ComfoAirComponent::parseRxMessage_;
+  using ComfoAirComponent::publish_observed_diagnostics_;
   using ComfoAirComponent::queued_command_count_;
   using ComfoAirComponent::queued_commands_;
   using ComfoAirComponent::send_control_command_;
@@ -121,6 +122,7 @@ struct DecoderFixture
     std::vector<uint8_t> message{0, command, uint8_t(payload.size())};
     message.insert(message.end(), payload.begin(), payload.end());
     CHECK(component.parseRxMessage_(message.data()));
+    component.publish_observed_diagnostics_();
   }
 };
 

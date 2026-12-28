@@ -1,0 +1,58 @@
+esphome:
+  name: comfoair-test-8266
+esp8266:
+  board: esp01_1m
+logger:
+  baud_rate: 0
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [comfoair]
+uart:
+  id: uart_bus
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+  baud_rate: 9600
+comfoair:
+  name: ComfoAir
+  uart_id: uart_bus
+  size_select:
+    name: Unit size
+  outside_air_temperature:
+    name: Outside temperature
+  preheating_active:
+    name: Preheating
+  type:
+    name: Unit type
+  return_air_level_low:
+    name: Low return air
+  sync_fan_levels:
+    name: Sync fan levels
+  frame_log:
+    name: Frame log
+  frame_catalogue:
+    name: Frame catalogue
+  changed_frame:
+    name: Changed frame
+  panel_display:
+    name: Panel display
+  read_all_data:
+    name: Read all data
+  analog_input_1_voltage:
+    name: Analog input 1 voltage
+  analog_input_1_enabled:
+    name: Analog input 1 enabled
+  mode_key:
+    name: Mode key
+  init_mode:
+    name: INIT
+  rs232_mode_select:
+    name: RS232 mode
+  settings_reset:
+    name: Settings reset
+  settings_reset_password:
+    name: Settings reset password
+    password: Not a real one
+  postheating_target_temperature:
+    name: Post-heating target temperature
