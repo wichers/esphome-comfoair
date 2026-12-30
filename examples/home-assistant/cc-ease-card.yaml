@@ -1,0 +1,56 @@
+# Paste into a Manual card. Replace this ONE entity with your raw 20-hex-character sensor.
+type: markdown
+title: CC Ease
+entity_id:
+  - sensor.cc_ease_display_bytes
+content: |-
+  {%- set raw = states(config.entity_id[0]) -%}
+  {%- if raw | length != 20 or raw | reject('in', '0123456789abcdefABCDEF') | list -%}
+  No valid display frame available.
+  {%- else -%}
+  {%- set b = raw | batch(2) | map('join') | map('int', 0, 16) | list -%}
+  {%- set days = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'] -%}
+  {%- set panel = namespace(days=[], flags=[], icons=[]) -%}
+  {%- for day in days -%}
+    {%- if b[0] // (2 ** loop.index0) % 2 -%}
+      {%- set panel.days = panel.days + [day] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set glyphs = {0:' ',63:'0',6:'1',91:'2',79:'3',102:'4',109:'5',125:'6',7:'7',39:'7',127:'8',111:'9',
+                   119:'A',124:'b',57:'C',88:'c',94:'d',121:'E',113:'F',61:'G',118:'H',116:'h',30:'J',56:'L',
+                   84:'n',92:'o',115:'P',80:'r',120:'t',62:'U',28:'u',64:'-',8:'_'} -%}
+  {%- set first = {0:'',6:'1',3:'2'}.get(b[1] % 8, '?') -%}
+  {%- set hour = first ~ glyphs.get(b[2] % 128, '?') -%}
+  {%- set minute = glyphs.get(b[3] % 128, '?') ~ glyphs.get(b[4] % 128, '?') -%}
+  {%- set level = glyphs.get(b[5] % 128, '?') | trim -%}
+  {%- set value = (glyphs.get(b[6] % 128, '?') ~ glyphs.get(b[7] % 128, '?') ~
+                    ('.' if b[8] >= 128 else '') ~ glyphs.get(b[8] % 128, '?')) | trim -%}
+  {%- set init = b[5] % 128 == 6 and b[6] % 128 == 84 and b[7] % 128 == 80 and b[8] % 128 == 0 -%}
+  {%- set boost = level in ['1','2','3'] and b[6] % 128 == 0 and b[7] % 128 == 0
+                   and b[8] % 128 == 120 and b[9] % 2 == 0 -%}
+  {%- set unit = {5:'°C',3:'°F'}.get(b[9] // 4 % 8, '°?') if b[9] % 2 else '' -%}
+  {%- for name in ['AUTO','MANUAL','FILTER','I','E'] -%}
+    {%- if b[1] // (2 ** (loop.index0 + 3)) % 2 -%}
+      {%- set panel.flags = panel.flags + [name] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- for icon, name, lit in [
+    ('fan','Fan',b[2] >= 128), ('pot-steam','Hood',b[3] >= 128),
+    ('radiator','Preheat',b[4] >= 128), ('snowflake','Frost',b[5] >= 128),
+    ('earth','EWT',b[6] >= 128), ('radiator','Post-heat',b[7] >= 128),
+    ('swap-horizontal','Bypass',b[9] // 2 % 2), ('home-outline','House',b[9] // 32 % 2),
+    ('arrow-down-bold','Supply',b[9] // 64 % 2), ('arrow-up-bold','Exhaust',b[9] // 128 % 2)] -%}
+    {%- if lit -%}
+      {%- set panel.icons = panel.icons + ['<ha-icon icon="mdi:' ~ icon ~ '"></ha-icon> ' ~ name] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  ## {{ panel.days | join(' / ') }}{% if hour | trim or minute | trim %} {{ hour }}:{{ minute }}{% endif %}
+
+  **{{ 'InR' if init else ('Level ' ~ level if level else 'Level —') }}**{% if boost %} · Boost timer{% endif %}{% if panel.flags %} · {{ panel.flags | join(' · ') }}{% endif %}
+  {% if value and not boost and not init %}
+  ### {{ value }}{% if unit %} {{ unit }}{% endif %}
+  {% endif %}
+  {{ panel.icons | join(' · ') }}
+
+  `{{ raw | upper }}`
+  {%- endif -%}
