@@ -4,8 +4,8 @@ Generated from the two component registrations. This records names and policy, *
 The climate entity and its level/temperature controls are separate from these optional entities.
 See the [device and release gates](integration-unleashed.md) and the [fork option reference](../profiles/unleashed/doc/entities.md).
 
-- Main driver on this branch: 105 optional entity keys, including 2 experimental temperature-ratio candidates.
-- Imported profile: 245 optional entity keys; 103 names shared.
+- Main driver on this branch: 112 optional entity keys, including 2 experimental temperature-ratio candidates.
+- Imported profile: 245 optional entity keys; 110 names shared.
 
 | YAML entity key | Main driver on this branch | Imported profile | Imported profile gate |
 | --- | --- | --- | --- |
@@ -102,10 +102,10 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `ewt_low_temperature` | — | number | Full write behavior in fake UART only |
 | `ewt_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `ewt_select` | — | select | Full write behavior in fake UART only |
-| `ewt_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `ewt_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `ewt_speed_up` | — | number | Full write behavior in fake UART only |
 | `ewt_temperature` | sensor | sensor | Observation; model evidence required |
-| `exhaust_air_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `exhaust_air_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `exhaust_air_temperature` | sensor | sensor | Observation; model evidence required |
 | `exhaust_fan_speed` | sensor | sensor | Observation; model evidence required |
 | `exhaust_fan_speed_rpm` | sensor | sensor | Observation; model evidence required |
@@ -142,7 +142,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `key_status` | — | text_sensor | Observation; model evidence required |
 | `kitchen_hood_installed` | — | switch | Full write behavior in fake UART only |
 | `kitchen_hood_present` | binary_sensor | binary_sensor | Observation; model evidence required |
-| `kitchen_hood_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `kitchen_hood_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `kitchen_hood_speed_up` | — | number | Full write behavior in fake UART only |
 | `kitchen_hood_switch_input` | — | binary_sensor | Observation; model evidence required |
 | `kitchen_hood_temperature` | sensor | sensor | Observation; model evidence required |
@@ -160,7 +160,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `motor_current_bypass` | sensor | sensor | Observation; model evidence required |
 | `motor_current_preheating` | sensor | sensor | Observation; model evidence required |
 | `options_present` | binary_sensor | binary_sensor | Observation; model evidence required |
-| `outside_air_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `outside_air_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `outside_air_temperature` | sensor | sensor | Observation; model evidence required |
 | `p10_active` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `p11_active` | binary_sensor | binary_sensor | Observation; model evidence required |
@@ -204,7 +204,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `preheating_valve` | text_sensor | text_sensor | Observation; model evidence required |
 | `priority_select` | — | select | Full write behavior in fake UART only |
 | `read_all_data` | — | button | Raw diagnostics opt-in; read-all actively polls |
-| `reheating_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `reheating_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `reheating_temperature` | sensor | sensor | Observation; model evidence required |
 | `response_age` | sensor | sensor | Observation; model evidence required |
 | `return_air_level` | sensor | sensor | Observation; model evidence required |
@@ -212,7 +212,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `return_air_level_high` | number | number | Full write behavior in fake UART only |
 | `return_air_level_low` | number | number | Full write behavior in fake UART only |
 | `return_air_level_medium` | number | number | Full write behavior in fake UART only |
-| `return_air_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `return_air_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `return_air_temperature` | sensor | sensor | Observation; model evidence required |
 | `rf_address` | — | text_sensor | Raw diagnostics opt-in; read-all actively polls |
 | `rf_device_id` | — | text_sensor | Raw diagnostics opt-in; read-all actively polls |
@@ -245,7 +245,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `supply_air_level_high` | number | number | Full write behavior in fake UART only |
 | `supply_air_level_low` | number | number | Full write behavior in fake UART only |
 | `supply_air_level_medium` | number | number | Full write behavior in fake UART only |
-| `supply_air_sensor_present` | — | binary_sensor | Observation; model evidence required |
+| `supply_air_sensor_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `supply_air_temperature` | sensor | sensor | Observation; model evidence required |
 | `supply_fan_active` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `sync_fan_levels` | button | button | Full write behavior in fake UART only |

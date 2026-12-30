@@ -182,6 +182,13 @@ CONF_SUPPLY_AIR_LEVEL_HIGH = "supply_air_level_high"
 
 CONF_SYNC_FAN_LEVELS = "sync_fan_levels"
 
+# 0xD2 presence flags in protocol bit order (not measured temperatures).
+TEMPERATURE_PROBE_FLAGS = (
+    "outside_air_sensor_present", "supply_air_sensor_present",
+    "return_air_sensor_present", "exhaust_air_sensor_present",
+    "ewt_sensor_present", "reheating_sensor_present", "kitchen_hood_sensor_present",
+)
+
 helper_comfoair = {
     "sensor": [
         CONF_RESPONSE_AGE,
@@ -227,6 +234,7 @@ helper_comfoair = {
         CONF_EXTRACTOR_HOOD_SWITCH_OFF_DELAY_MINUTES,
     ],
     "binary_sensor": [
+        *TEMPERATURE_PROBE_FLAGS,
         CONF_CONNECTED,
         CONF_BYPASS_PRESENT,
         CONF_ENTHALPY_PRESENT,
@@ -577,6 +585,7 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_FROST_PROTECTION_ACTIVE): binary_sensor.binary_sensor_schema(
             device_class=DEVICE_CLASS_COLD,
         ),
+        **{cv.Optional(key): _present_schema() for key in TEMPERATURE_PROBE_FLAGS},
         cv.Optional(CONF_BYPASS_PRESENT): _present_schema(),
         cv.Optional(CONF_ENTHALPY_PRESENT): _present_schema(),
         cv.Optional(CONF_EWT_PRESENT): _present_schema(),
@@ -698,6 +707,14 @@ def final_validate(config):
 FINAL_VALIDATE_SCHEMA = cv.All(final_validate)
 
 
+def _add_observer_defines(config):
+    """Compile optional observer storage only for configurations that need it."""
+    if CONF_CC_EASE_DISPLAY in config or CONF_CC_EASE_DISPLAY_RAW in config:
+        cg.add_define("USE_COMFOAIR_CC_EASE_DISPLAY")
+    if any(key in config for key in TEMPERATURE_PROBE_FLAGS):
+        cg.add_define("USE_COMFOAIR_TEMPERATURE_PROBE_FLAGS")
+
+
 async def to_code(config):
     """Generates code"""
     var = cg.new_Pvariable(config[CONF_ID])
@@ -706,8 +723,7 @@ async def to_code(config):
     await climate.register_climate(var, config)
     cg.add(var.set_climate_use_supply_air(config[CONF_CLIMATE_TEMPERATURE_SOURCE] == "supply_air"))
     cg.add(var.set_communication_timeout(config[CONF_COMMUNICATION_TIMEOUT].total_milliseconds))
-    if CONF_CC_EASE_DISPLAY in config or CONF_CC_EASE_DISPLAY_RAW in config:
-        cg.add_define("USE_COMFOAIR_CC_EASE_DISPLAY")
+    _add_observer_defines(config)
     paren = await cg.get_variable(config[CONF_UART_ID])
     cg.add(var.set_uart_component(paren))
     if CONF_PROXY_UART_ID in config:

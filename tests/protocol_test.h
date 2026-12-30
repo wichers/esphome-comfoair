@@ -6,6 +6,7 @@
 #include "protocol_efficiencies.h"
 #include "protocol_frames.h"
 #include "protocol_proxy.h"
+#include "protocol_probe_flags.h"
 
 inline void check_generated_climate_registration(const esphome::comfoair::ComfoAirComponent &component)
 {
@@ -77,6 +78,10 @@ inline void run_protocol_tests()
   run_case("decoder reads fans and zero period", decoder_reads_fans_and_zero_period);
   run_case("decoder restores bypass after undefined", decoder_restores_bypass_after_undefined);
   run_case("decoder reads bypass controller", decoder_reads_bypass_controller);
+  run_case("temperature probe flags: capture, bits, expiry and malformed inputs", probe_flags_capture_and_expiry);
+  run_case("temperature probe flags: no additional polls", probe_flags_no_additional_polls);
+  run_case("temperature probe flags: proxy callback follows panel ACK", probe_flags_after_panel_ack);
+  run_case("temperature probe flags: incomplete proxy frame cannot replay a stale mask", probe_flags_drop_stale_pending_snapshot);
   run_case("decoder reads temperatures and presence", decoder_reads_temperatures_and_presence);
   run_case("decoder reads and controls ventilation modes", decoder_reads_and_controls_ventilation_modes);
   run_case("decoder reads faults and filter status", decoder_reads_faults_and_filter_status);

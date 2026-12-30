@@ -64,3 +64,5 @@ comfoair:
     name: High supply air
   sync_fan_levels:
     name: Sync fan levels
+  kitchen_hood_sensor_present:
+    name: Optional kitchen hood probe
