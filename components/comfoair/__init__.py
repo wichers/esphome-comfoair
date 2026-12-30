@@ -182,6 +182,16 @@ CONF_SUPPLY_AIR_LEVEL_HIGH = "supply_air_level_high"
 
 CONF_SYNC_FAN_LEVELS = "sync_fan_levels"
 
+DIGITAL_INPUT_FLAGS = (
+    "l1_switch_input",
+    "l2_switch_input",
+    "bathroom_switch_input",
+    "kitchen_hood_switch_input",
+    "external_filter_input",
+    "heat_recovery_input",
+    "bathroom_switch_2_input",
+)
+
 helper_comfoair = {
     "sensor": [
         CONF_RESPONSE_AGE,
@@ -227,6 +237,7 @@ helper_comfoair = {
         CONF_EXTRACTOR_HOOD_SWITCH_OFF_DELAY_MINUTES,
     ],
     "binary_sensor": [
+        *DIGITAL_INPUT_FLAGS,
         CONF_CONNECTED,
         CONF_BYPASS_PRESENT,
         CONF_ENTHALPY_PRESENT,
@@ -384,6 +395,12 @@ def _fan_level_schema():
 
 comfoair_sensors_schemas = cv.Schema(
     {
+        **{
+            cv.Optional(key): binary_sensor.binary_sensor_schema(
+                entity_category=ENTITY_CATEGORY_DIAGNOSTIC
+            )
+            for key in DIGITAL_INPUT_FLAGS
+        },
         cv.Optional(CONF_CONNECTED): binary_sensor.binary_sensor_schema(
             device_class=DEVICE_CLASS_CONNECTIVITY,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
@@ -698,6 +715,12 @@ def final_validate(config):
 FINAL_VALIDATE_SCHEMA = cv.All(final_validate)
 
 
+def _add_digital_input_define(config):
+    """Compile the passive observer only when an input flag is configured."""
+    if any(key in config for key in DIGITAL_INPUT_FLAGS):
+        cg.add_define("USE_COMFOAIR_DIGITAL_INPUTS")
+
+
 async def to_code(config):
     """Generates code"""
     var = cg.new_Pvariable(config[CONF_ID])
@@ -708,6 +731,7 @@ async def to_code(config):
     cg.add(var.set_communication_timeout(config[CONF_COMMUNICATION_TIMEOUT].total_milliseconds))
     if CONF_CC_EASE_DISPLAY in config or CONF_CC_EASE_DISPLAY_RAW in config:
         cg.add_define("USE_COMFOAIR_CC_EASE_DISPLAY")
+    _add_digital_input_define(config)
     paren = await cg.get_variable(config[CONF_UART_ID])
     cg.add(var.set_uart_component(paren))
     if CONF_PROXY_UART_ID in config:

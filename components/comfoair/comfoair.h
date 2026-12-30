@@ -12,6 +12,9 @@
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
 #include "registers.h"
+#ifdef USE_COMFOAIR_DIGITAL_INPUTS
+#include "digital_inputs.h"
+#endif
 #ifdef USE_COMFOAIR_CC_EASE_DISPLAY
 #include "cc_ease_display.h"
 #endif
@@ -398,6 +401,10 @@ public:
 #endif
     this->publish_observed_diagnostics_();
     this->publish_efficiencies_();
+#ifdef USE_COMFOAIR_DIGITAL_INPUTS
+    this->digital_inputs_.publish(this->communication_timeout_,
+                                  [this] { return this->safe_to_publish_observation_(); });
+#endif
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -2218,6 +2225,9 @@ protected:
         {
           if (this->bus_owner_ == BusOwner::ESP || !this->has_proxy_uart_)
             this->txACK_();
+#ifdef USE_COMFOAIR_DIGITAL_INPUTS
+          this->digital_inputs_.observe(buf); // Checksummed unit RX only; not a health/poll response.
+#endif
           this->parseRxMessage_(buf);
 #ifdef USE_COMFOAIR_CC_EASE_DISPLAY
           // Unit RX only, already unescaped/checksummed. Do not treat this
@@ -2298,6 +2308,9 @@ protected:
   uint8_t current_unit_size_{0};
   ComfoAirSizeSelect *size_select_{nullptr};
   text_sensor::TextSensor *component_version_{nullptr};
+#ifdef USE_COMFOAIR_DIGITAL_INPUTS
+  DigitalInputObserver digital_inputs_;
+#endif
 #ifdef USE_COMFOAIR_CC_EASE_DISPLAY
   text_sensor::TextSensor *display_raw_{nullptr};
   text_sensor::TextSensor *display_text_{nullptr};
@@ -2458,6 +2471,37 @@ public:
 #ifdef USE_COMFOAIR_CC_EASE_DISPLAY
   void set_cc_ease_display_raw(text_sensor::TextSensor *sensor) { this->display_raw_ = sensor; }
   void set_cc_ease_display(text_sensor::TextSensor *sensor) { this->display_text_ = sensor; }
+#endif
+
+#ifdef USE_COMFOAIR_DIGITAL_INPUTS
+  void set_l1_switch_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::L1, entity);
+  }
+  void set_l2_switch_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::L2, entity);
+  }
+  void set_bathroom_switch_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::BATHROOM, entity);
+  }
+  void set_kitchen_hood_switch_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::KITCHEN_HOOD, entity);
+  }
+  void set_external_filter_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::EXTERNAL_FILTER, entity);
+  }
+  void set_heat_recovery_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::HEAT_RECOVERY, entity);
+  }
+  void set_bathroom_switch_2_input(binary_sensor::BinarySensor *entity)
+  {
+    this->digital_inputs_.set_entity(DigitalInputObserver::BATHROOM_2, entity);
+  }
 #endif
   void set_component_version(text_sensor::TextSensor *version) { this->component_version_ = version; }
   void set_type(text_sensor::TextSensor *type) { this->type = type; };

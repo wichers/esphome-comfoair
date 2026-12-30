@@ -33,3 +33,5 @@ comfoair:
     name: Low return air
   sync_fan_levels:
     name: Sync fan levels
+  l1_switch_input:
+    name: Digital input L1
