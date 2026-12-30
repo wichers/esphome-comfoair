@@ -33,6 +33,29 @@ version/status requests, the regular ten-slot sensor cycle takes roughly 20
 seconds. While unit status is missing, an extra slot retries it without
 replacing telemetry polls.
 
+**Optional RF bathroom timer** (development branch): add the following under
+your existing `comfoair:` block to observe the separate timer state; this does
+not change `ventilation_level` or send a fan command.
+
+```yaml
+  rf_timer_active:
+    name: "RF timer active"
+```
+
+With this entity, the driver requests status (`0xD5`) about every 30 seconds
+when the bus is free. Valid `0xD6` replies from ordinary panel traffic also
+refresh it. It reports **on** if P15 or P16 is set, **off** only when both are
+clear, and **unknown** before a valid status, after a communication timeout,
+or after 90 seconds without fresh status. Publication waits for a safe point
+in panel traffic. Existing configurations, including ones with only
+`p15_active`/`p16_active`, do not gain any polls.
+
+On the reported [WHR950 with RF67](https://github.com/wichers/esphome-comfoair/issues/109#issuecomment-8216552997),
+a 10-minute timer set P15; 30 and 60 minutes both set P16. This cannot tell
+those durations apart, give a countdown, or identify CO₂ demand or every
+kind of boost on every model. The reported observations used the Unleashed
+driver, not a physical test of this change.
+
 Ready-to-adapt MQTT/web-server examples are included for `esp32-s3-devkitc-1`
 and `wemos_d1_mini32` boards. They intentionally leave the Home Assistant
 native API disabled. Copy `secrets.example.yaml` to `secrets.yaml` and replace

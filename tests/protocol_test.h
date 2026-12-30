@@ -6,6 +6,7 @@
 #include "protocol_efficiencies.h"
 #include "protocol_frames.h"
 #include "protocol_proxy.h"
+#include "protocol_rf_timer.h"
 
 inline void check_generated_climate_registration(const esphome::comfoair::ComfoAirComponent &component)
 {
@@ -50,6 +51,11 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
 
 inline void run_protocol_tests()
 {
+  run_case("RF timer follows reported flags, not airflow", rf_timer_observes_bits_not_airflow);
+  run_case("RF status poll is opt in and wrap safe", rf_timer_optional_due_poll);
+  run_case("RF timer goes unknown on missing D6 or outage", rf_timer_unknown_on_status_loss);
+  run_case("RF timer gives display traffic priority", rf_timer_yields_to_panel);
+  run_case("RF poll cannot starve the regular recovery path", rf_timer_partial_input_cannot_starve_recovery);
   run_case("CC Ease display adds no polls", check_ccease_poll_parity);
   run_case("CC Ease passive display path", check_passive_ccease);
   run_case("CC Ease callback waits for display ACK", check_ccease_callback_mirror);
