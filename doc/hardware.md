@@ -160,12 +160,56 @@ Synthetic full request/reply/ACK sequences demonstrate normal own polling
 and recovery after a 500 ms timeout. Real paired timing and other model
 reply variants remain unverified.
 
+### Nested panel ACKs (separate candidate, not physically verified)
+
 The follow-up provides [85 raw nested ACK samples](https://github.com/user-attachments/files/37015170/nested-ack-captures.txt),
 all panel-to-proxy `0x37` traffic, with relative byte timing and valid
-checksums. This owner change does **not** repair the nested-frame parser.
-Those captures do not include a common clock on the unit link or the
-causally associated unit frame. Legitimate escaped `07 07 F3` data must not
-be mistaken for a second ACK. Keep nested handling a separate evidence gate.
+checksums. Only two button-status payloads occur, both with six zero key
+bytes. The samples are selected, not a representative frequency count. They
+lack the causally associated unit frame and a shared timebase with that link.
+
+An independent replay separates decoding from forwarding: the historical
+PR #123 receiver recovers 0/85 frames and forwards only 47/85 ACKs; Unleashed
+before `e7015c4` recovers 43/85 frames and `e7015c4` recovers 85/85 frames,
+but neither fork receiver forwards the nested ACK. Its newer diagnostic
+recorder sees both. Credit thk29 for the wire evidence and Juxi98 for the
+checksum-constrained ambiguity recovery. A recorder event alone cannot
+substitute for a protocol transport event.
+
+This candidate uses a bounded parser on the panel UART only. It prefers a
+valid ordinary frame or still-valid prefix, preserves normal escaping and
+recovers a **single** ACK at one of the five observed `0x37` positions only
+when length, checksum and reconstruction are unique. It stages the recovered
+ACK and frame separately, serializes the ACK through the existing panel ACK
+path before the normalized frame when the arbiter allows, and retains both
+if the unit is already owned. It does not infer a new ACK, discard one just
+because the recovered frame is valid, modify the direct/unit UART parser,
+change existing partial-panel timeout policy, or extend recovery to other
+commands/positions lacking evidence. No new polling or control requests are
+introduced by the parser.
+
+The 85 real captures are replayed byte-for-byte, buffered and paced using
+their relative start timestamps rounded to milliseconds, with and without
+an artificial preceding display frame (340 cases). Both the ACK and the
+original checksummed frame forward exactly in these fake-UART tests. The
+85 one-bit-corruption controls forward neither and each following clean frame
+recovers. Ordinary framing, all 256 escaped-prefix suffix values, escaped and
+raw checksums, valid length-7 data with `07 07 F3`, unrelated positions,
+multiple interruptions, bounded buffer resynchronization, unfinished frames
+and busy-owner/queued-control ordering also have software regression tests.
+This does **not** establish the real ACK's association, tolerated delay
+(we wait for a complete checksummed frame), actual wire turnaround, other
+model behavior or unit-side nested ACK handling.
+
+Before physical promotion, use the existing configuration and passively
+record both links on a common timebase across normal and nested replies,
+including the preceding unit frame and both transmitted events. Verify normal
+panel behavior, own poll progress, reduced owner timeouts, correct display
+sensor updates and unchanged ventilation/calibration. Stop on abnormal bus
+behavior; keep the prior known-good configuration as the rollback. No reset,
+installer, simulated keys, manual controls or experimental feature activation
+is necessary. Until that retest, the previous CA200 proxy trial remains a
+failed transport test and this firmware is a candidate only.
 
 For a real-driver comparison, capture existing traffic from both links on a
 common clock, including complete frames and checksums, timestamps, direction,

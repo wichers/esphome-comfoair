@@ -17,15 +17,18 @@ component changes; ESPHome itself has a separate version.
 - CC Ease optional display text recognizes the Celsius/Fahrenheit glyph and
   the small boost timer `t`. Replay tests for real ComfoAir 200 D R VV payloads
   from #113 preserve individual fan arrows, minute/day rollover and bypass
-  blinking. No physical test of this driver's proxy is claimed. Nested-ACK
-  framing remains unchanged pending complete captures.
+  blinking. The subsequent CA200 physical trial identified an ownership and
+  nested ACK transport issue; the two fixes below are still candidates.
 
 ### Fixed (proxy candidate, hardware retest required)
 
 - Use the CA200 report's specific CC Ease reply codes instead of request+1
   for panel-owner matching. Retain ownership through the intermediate ACK;
-  preserve panel ACK forwarding and own polls. Nested ACK decoding remains
-  a separate fix. Thanks thk29 and Juxi98.
+  preserve panel ACK forwarding and own polls. Thanks thk29 and Juxi98.
+- Separately recover the five captured panel-side `0x37` nested ACK
+  positions after length/checksum validation. Preserve the observed ACK as
+  its own pending event before the recovered frame. No unit-side parser
+  change or unverified control request. Paired physical timing retest required.
 
 ## [1.2.1]
 

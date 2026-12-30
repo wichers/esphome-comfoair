@@ -11,6 +11,7 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
+#include "panel_rx.h"
 #include "registers.h"
 #ifdef USE_COMFOAIR_CC_EASE_DISPLAY
 #include "cc_ease_display.h"
@@ -31,6 +32,7 @@ typedef enum
   RX_STATUS_DEFAULT,                   // default (should not happen. coding error?)
   RX_STATUS_RECEIVED_ACK,              // ACK received
   RX_STATUS_RECEIVED_MESSAGE,          // message received
+  RX_STATUS_RECEIVED_MESSAGE_WITH_ACK, // checksum-validated panel frame with one nested ACK
   RX_STATUS_RECEIVED_INVALID_MESSAGE,  // invalid message received (rx error)
   RX_STATUS_RECEIVED_START_OF_MESSAGE, // found rx-Start and adjusted buffer accordingly (just 4 info. no error.)
   RX_STATUS_WRAPPED_BUFFER_INDEX       // wrapped buffer index (just 4 info. no error.)
@@ -2074,7 +2076,8 @@ protected:
     if (!this->has_proxy_uart_)
       return true;
     if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0 ||
-        (who == BusOwner::ESP && this->efficiency_publishing_))
+        (who == BusOwner::ESP && (this->efficiency_publishing_ || this->proxy_pending_ack_before_message_ ||
+                                  (this->proxy_msg_pending_ && this->proxy_pending_is_ack_))))
       return false;
     this->bus_owner_ = who;
     this->bus_busy_since_ = millis();
@@ -2169,19 +2172,44 @@ protected:
   {
     if (!this->proxy_msg_pending_)
       return;
-    if (this->proxy_pending_is_ack_)
+    if (this->proxy_pending_is_ack_ || this->proxy_pending_ack_before_message_)
     {
       if (this->bus_owner_ != BusOwner::IDLE || this->caRxIdx_u8 != 0)
         return;
       this->forward_display_ack_();
-      this->proxy_msg_pending_ = false;
-      return;
+      if (this->proxy_pending_is_ack_)
+      {
+        this->proxy_msg_pending_ = false;
+        return;
+      }
+      // A nested ACK and its validated frame are retained separately. The
+      // ACK follows the usual panel path; don't lose either while ESP owns
+      // the bus. Once ACKed, existing queued controls keep their priority.
+      this->proxy_pending_ack_before_message_ = false;
+      this->flush_queued_commands_();
     }
     if (!this->try_acquire_bus_(BusOwner::PROXY))
       return;
     this->expected_reply_ = response_for_command_(this->pending_proxy_msg_[1]);
     this->txMessageTo_(*this, this->pending_proxy_msg_);
     this->proxy_msg_pending_ = false;
+  }
+
+  rx_status checkPanelRx_(uint8_t *buf, uint8_t *idx, uint8_t byte)
+  {
+    switch (panel_rx::feed<MAX_MESSAGE_SIZE>(buf, *idx, byte, MAX_PROTOCOL_DATA_SIZE))
+    {
+    case panel_rx::Event::ACK:
+      return RX_STATUS_RECEIVED_ACK;
+    case panel_rx::Event::FRAME:
+      return RX_STATUS_RECEIVED_MESSAGE;
+    case panel_rx::Event::FRAME_AND_ACK:
+      return RX_STATUS_RECEIVED_MESSAGE_WITH_ACK;
+    case panel_rx::Event::INVALID:
+      return RX_STATUS_RECEIVED_INVALID_MESSAGE;
+    default:
+      return RX_STATUS_DEFAULT;
+    }
   }
 
   void service_rx_(uart::UARTDevice &src, uint8_t *buf, uint8_t *idx, bool from_display)
@@ -2194,7 +2222,9 @@ protected:
       src.read_byte(&rx_byte_u8);
       if (!from_display)
         this->last_unit_rx_ = millis();
-      switch (this->checkRx_(buf, idx, rx_byte_u8))
+      const rx_status status =
+          from_display ? this->checkPanelRx_(buf, idx, rx_byte_u8) : this->checkRx_(buf, idx, rx_byte_u8);
+      switch (status)
       {
       case RX_STATUS_RECEIVED_ACK:
         if (from_display)
@@ -2204,6 +2234,7 @@ protected:
           else
           {
             this->proxy_pending_is_ack_ = true;
+            this->proxy_pending_ack_before_message_ = false;
             this->proxy_msg_pending_ = true;
           }
         }
@@ -2222,24 +2253,19 @@ protected:
           }
         }
         break;
+      case RX_STATUS_RECEIVED_MESSAGE_WITH_ACK:
       case RX_STATUS_RECEIVED_MESSAGE:
         if (from_display)
         {
           memcpy(this->pending_proxy_msg_, buf, MAX_MESSAGE_SIZE);
           this->proxy_pending_is_ack_ = false;
-          // A queued control command goes first. Otherwise a display that polls
-          // without a pause keeps the bus until the command expires.
-          this->flush_queued_commands_();
-          if (this->try_acquire_bus_(BusOwner::PROXY))
-          {
-            this->expected_reply_ = response_for_command_(this->pending_proxy_msg_[1]);
-            this->txMessageTo_(*this, this->pending_proxy_msg_);
-            this->proxy_msg_pending_ = false;
-          }
-          else
-          {
-            this->proxy_msg_pending_ = true;
-          }
+          this->proxy_pending_ack_before_message_ = status == RX_STATUS_RECEIVED_MESSAGE_WITH_ACK;
+          // A queued control command goes first, but not ahead of a validated
+          // nested panel ACK. A recovered frame remains queued until safe.
+          if (!this->proxy_pending_ack_before_message_)
+            this->flush_queued_commands_();
+          this->proxy_msg_pending_ = true;
+          this->flush_pending_proxy_command_();
         }
         else
         {
@@ -2291,6 +2317,7 @@ protected:
   uint8_t pending_proxy_msg_[MAX_MESSAGE_SIZE]{};
   bool proxy_msg_pending_{false};
   bool proxy_pending_is_ack_{false};
+  bool proxy_pending_ack_before_message_{false};
   bool has_proxy_uart_{false};
   bool last_command_sent_{true};
   BusOwner bus_owner_{BusOwner::IDLE};
