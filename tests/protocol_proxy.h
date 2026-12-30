@@ -39,9 +39,15 @@ inline void proxy_poll_retries_partial_frame()
   bus.from_unit({7, 0xF0, 0}); // The unit started sending a frame.
   component.update_counter_ = 3;
   component.update();
-  CHECK(unit.output.empty() && component.update_counter_ == 3 && !component.last_command_sent_);
+  CHECK(unit.output.empty() && component.update_counter_ == 3);
   test_clock::advance(501);
-  component.loop();              // Drain the partial frame.
+  component.loop(); // Drain the partial frame, then service the one owed slot.
+  CHECK(unit.output == poll_level && component.update_counter_ == 4);
+  CHECK(component.bus_owner_ == TestComfoAir::BusOwner::ESP);
+  unit.output.clear();
+  bus.from_unit(bus.unit_reply);
+  CHECK(unit.output == wire_ack && component.bus_owner_ == TestComfoAir::BusOwner::IDLE);
+  unit.output.clear();
   component.update_counter_ = 0; // Fan status, but no fan entities.
   component.update();
   CHECK(unit.output.empty() && component.update_counter_ == 1);
@@ -154,8 +160,20 @@ inline void proxy_prioritizes_queued_control_over_panel_poll()
   bus.from_unit(wire_ack);
   CHECK(display.output.empty()); // The ACK to the ESP is not mirrored.
   CHECK(unit.output == display_poll && component.bus_owner_ == TestComfoAir::BusOwner::PROXY);
+  unit.output.clear();
   bus.from_unit(unit_reply);
+  CHECK(unit.output.empty() && component.update_counter_ == 3);
   bus.from_panel(wire_ack);
+  // The due update first performs the existing refresh after the queued
+  // level write; it consumes one tick without advancing the ordinary slot.
+  CHECK(unit.output == both(wire_ack, display_poll) && component.update_counter_ == 3);
+  CHECK(component.bus_owner_ == TestComfoAir::BusOwner::ESP);
+  unit.output.clear();
+  bus.from_unit(unit_reply);
+  CHECK(unit.output == wire_ack && component.bus_owner_ == TestComfoAir::BusOwner::IDLE);
+  unit.output.clear();
+  component.loop();
+  CHECK(unit.output.empty() && component.update_counter_ == 3);
 }
 
 inline void proxy_queue_is_ordered_deduplicated_and_bounded()

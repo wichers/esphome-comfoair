@@ -101,6 +101,15 @@ ordering. The preceding unit display and chronology of the full owner
 exchanges are synthetic; the captures are panel-side only. This is not a
 physical bus timing or control test. See [hardware evidence](../doc/hardware.md#nested-panel-acks-separate-candidate-not-physically-verified).
 
+`protocol_deferred_poll.h` adds separate synthetic scheduling regression
+coverage: 750 completed panel exchanges over 60 seconds with 30 due ticks
+aligned in either busy-owner or ACK-quiet phases. The preceding driver
+skipped every own poll in those phase-locked simulations; the deferred
+candidate consumes every due slot with no new polling cadence or TX between
+buffered/partial frames. Coalescing, queued controls, nested-frame composition
+and lost-reply/ACK recovery are tested independently. The simulation's elapsed
+times are chosen for the test, not captured paired UART timing.
+
 These are build and software tests, not a physical UART/timing or Home Assistant
 integration test. They do not prove every decoded sensor value or climate control
 command against real hardware. A passive OTA smoke test must use the actual

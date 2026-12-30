@@ -230,35 +230,45 @@ public:
 
   void update() override
   {
-    // Do not start ESP polls while the display owns the unit bus or has a
-    // command waiting, or while queued control commands wait for the bus.
-    if (this->has_proxy_uart_ &&
-        (this->proxy_msg_pending_ || this->bus_owner_ != BusOwner::IDLE || this->queued_command_count_ != 0))
+    // thk29's CA200 trace: a panel can be busy on every periodic tick yet
+    // leave short idle gaps between exchanges. Keep one due polling slot,
+    // rather than skip it forever or accumulate a backlog of old polls.
+    if (this->has_proxy_uart_ && !this->proxy_poll_ready_())
     {
+      this->deferred_poll_ = DeferredPoll::WAITING;
       return;
     }
-    if (this->in_display_quiet_window_())
-    {
-      return;
-    }
+    // A genuinely idle opportunity may still fail unexpectedly. Keep that
+    // slot due for the next periodic tick, not repeated on every loop().
+    if (this->has_proxy_uart_)
+      this->deferred_poll_ = DeferredPoll::RETRY_NEXT_TICK;
 
     // Confirm writes using device responses, including rejected or expired writes.
     if (this->refresh_status_)
     {
       if (write_command_(CMD_GET_STATUS, nullptr, 0))
+      {
         this->refresh_status_ = false;
+        this->deferred_poll_ = DeferredPoll::NONE;
+      }
       return;
     }
     if (this->refresh_level_)
     {
       if (write_command_(CMD_GET_VENTILATION_LEVEL, nullptr, 0))
+      {
         this->refresh_level_ = false;
+        this->deferred_poll_ = DeferredPoll::NONE;
+      }
       return;
     }
     if (this->refresh_temperatures_)
     {
       if (write_command_(CMD_GET_TEMPERATURES, nullptr, 0))
+      {
         this->refresh_temperatures_ = false;
+        this->deferred_poll_ = DeferredPoll::NONE;
+      }
       return;
     }
 
@@ -325,6 +335,9 @@ public:
       return;
     }
 
+    // A successful request or an empty configured slot consumes the one due
+    // update. There is no catch-up burst, even after many missed ticks.
+    this->deferred_poll_ = DeferredPoll::NONE;
     update_counter_++;
     if (update_counter_ > 10 || (update_counter_ == 10 && this->status_payload_valid_))
     {
@@ -400,6 +413,7 @@ public:
 #endif
     this->publish_observed_diagnostics_();
     this->publish_efficiencies_();
+    this->service_deferred_poll_();
   }
 
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -451,6 +465,30 @@ public:
   void set_response_age(sensor::Sensor *value) { this->response_age = value; }
 
 protected:
+  enum class DeferredPoll : uint8_t
+  {
+    NONE,
+    WAITING,
+    RETRY_NEXT_TICK
+  };
+
+  bool proxy_poll_ready_()
+  {
+    return this->has_proxy_uart_ && this->bus_owner_ == BusOwner::IDLE && !this->proxy_msg_pending_ &&
+           this->queued_command_count_ == 0 && !this->in_display_quiet_window_() && !this->efficiency_publishing_ &&
+           this->caRxIdx_u8 == 0 && this->proxy_rx_idx_ == 0 && this->available() == 0 &&
+           this->uart_proxy_.available() == 0;
+  }
+
+  void service_deferred_poll_()
+  {
+    // Called after forwarding RX/ACKs and publishing observations (which may
+    // enqueue existing controls). No poll takes priority over panel traffic or
+    // an existing command; no TX until this exact moment is safe.
+    if (this->deferred_poll_ == DeferredPoll::WAITING && this->proxy_poll_ready_())
+      this->update();
+  }
+
   // --- setter ---
 
   void reset_errors_(bool filters, bool errors)
@@ -2320,6 +2358,7 @@ protected:
   bool proxy_pending_ack_before_message_{false};
   bool has_proxy_uart_{false};
   bool last_command_sent_{true};
+  DeferredPoll deferred_poll_{DeferredPoll::NONE};
   BusOwner bus_owner_{BusOwner::IDLE};
   uint8_t expected_reply_{0};
   uint32_t bus_busy_since_{0};

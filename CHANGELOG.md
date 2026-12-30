@@ -30,6 +30,12 @@ component changes; ESPHome itself has a separate version.
   its own pending event before the recovered frame. No unit-side parser
   change or unverified control request. Paired physical timing retest required.
 
+- Coalesce one blocked own polling slot while proxy traffic is busy, then
+  service it only after normal RX and ACKs at a truly idle opportunity.
+  Preserve queued controls, partial frames, normal readback and timeout
+  behavior; no retry burst or direct-UART schedule change. Thanks thk29 for
+  identifying the separate phase-aligned polling issue. Physical retest required.
+
 ## [1.2.1]
 
 ### Added
