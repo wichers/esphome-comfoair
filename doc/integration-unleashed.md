@@ -43,6 +43,51 @@ service semantics. In particular:
 | CA200/500/550, ComfoD 300/350/450/550, WHR 950 and other WHR 930 revisions | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
 | G90-300 on RS485/Avignon, E300/E400 on Modbus, Q350/Q450/Q600 on CAN | Different bus or protocol | Not made compatible by this merge |
 
+## Passive digital inputs
+
+The seven digital-input flags from Juxi98's fork are now available as optional
+receive-only observations. The literal checksummed WHR 930 reply
+`07 F0 00 04 02 00 00 B3 07 0F`, traced to the [owner's serial capture][inputs],
+records all inputs inactive. Byte 0 bits 0–1 are L1/L2; byte 1 bits 0–4 are
+bathroom, kitchen hood, external filter, heat recovery and bathroom 2 (Luxe).
+The layout matches the imported protocol reference and the original driver
+register descriptions. Active flags, malformed frames, independent expiry and
+forwarding/ACK timing are exercised synthetically, rather than claimed as
+field verification. Zero is an observed input bit, **not evidence of an
+accessory installed**.
+
+The observer uses only already checksummed `0x04` frames from the unit UART.
+It must not issue `0x03`, treat `0x04` as a health response, or modify any ACK,
+write, or proxy transaction. It is consequently useful only on installations
+where this register is already observed. The ordinary direct polling schedule
+is unchanged, and the entities remain unavailable without traffic. Before
+advertising support, obtain a physically exercised active and inactive edge
+for each installed switch, identify the model/firmware and topology, and
+confirm real timestamps and paired directions. Bathroom 2 needs separate Luxe
+hardware evidence. A display or inactive capture is not sufficient. No new
+poll is part of this promotion.
+
+[inputs]: https://community.home-assistant.io/t/18473/57
+
+### Remaining passive migration gates
+
+- Analog/enthalpy: #113's real 17-byte `0x98` response is entirely zero; that
+  does not establish an installed sensor. Need independently verified
+  accessory presence plus nonzero/absent captures (and the matching analog
+  config and voltage replies) before exposing percentages, humidity or volts.
+- EWT/post-heating: #113 provides `0xEC` with zero heating power, but no
+  installed/active heater evidence. Require model-specific `0xD6` presence
+  versus `0xEC` power and `0xD2` probe presence, and a normal existing poll.
+- Cooling/Combiflow/preheating history: require exact valid `0xAA`, `0x4A/4C`
+  or `0xEA` payloads tied to model and actual accessory state. No new requests
+  or controls are inferred from simulator messages.
+- Filter weeks remaining/current aggregate faults: need matched `0xCA`, `0xDE`
+  and `0xDA` real captures (length variants, nonzero active faults vs history,
+  reset behavior and freshness of both timer and hours). Unknown fields must
+  not be interpreted as clear or zero.
+- Panel and RF/raw recorder: independently validate direction, timing and
+  freshness; redact addresses/device identifiers and keep raw capture opt-in.
+
 ## Experimental temperature ratios
 
 The merged source includes two optional, experimental candidate sensors

@@ -48,6 +48,8 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
   CHECK(decoded.state == "Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air");
 }
 
+#include "protocol_digital_inputs.h"
+
 inline void run_protocol_tests()
 {
   run_case("CC Ease display adds no polls", check_ccease_poll_parity);
@@ -90,6 +92,10 @@ inline void run_protocol_tests()
   run_case("efficiency expires while proxy transaction remains active", efficiencies_expire_during_busy_proxy);
   run_case("efficiency slow callback preserves already-buffered proxy reply",
            efficiencies_slow_busy_callback_never_loses_buffered_reply);
+  run_case("digital inputs decode and expire independently", digital_inputs_decode_and_expire);
+  run_case("digital inputs add no polls or ACKs", digital_inputs_add_no_polls);
+  run_case("digital input callbacks wait for ACK and unit direction", digital_inputs_wait_for_ack_and_direction);
+  run_case("digital inputs expire while panel frame is partial", digital_inputs_stale_while_panel_partial);
   run_case("decoder reads hours", decoder_reads_hours);
   run_case("decoder reads preheating and frost", decoder_reads_preheating_and_frost);
   run_case("decoder reads delays", decoder_reads_delays);

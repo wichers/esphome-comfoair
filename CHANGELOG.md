@@ -12,6 +12,11 @@ component changes; ESPHome itself has a separate version.
   decoder, using ChristianGue's recorded CA350 Lux payload (#113). No change to
   the default firmware's polling, display proxy or Home Assistant entities.
 
+- Seven optional digital-input diagnostic flags from already observed `0x04`
+  unit replies, independently expiring when stale. No new request, ACK, default
+  entity or control. WHR 930 inactive captured evidence; active inputs and
+  proxy timing are lab-tested only.
+
 ## [1.2.1]
 
 ### Added

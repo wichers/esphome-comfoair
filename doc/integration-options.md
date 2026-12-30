@@ -4,8 +4,8 @@ Generated from the two component registrations. This records names and policy, *
 The climate entity and its level/temperature controls are separate from these optional entities.
 See the [device and release gates](integration-unleashed.md) and the [fork option reference](../profiles/unleashed/doc/entities.md).
 
-- Main driver on this branch: 105 optional entity keys, including 2 experimental temperature-ratio candidates.
-- Imported profile: 245 optional entity keys; 103 names shared.
+- Main driver on this branch: 112 optional entity keys, including 2 experimental temperature-ratio candidates.
+- Imported profile: 245 optional entity keys; 110 names shared.
 
 | YAML entity key | Main driver on this branch | Imported profile | Imported profile gate |
 | --- | --- | --- | --- |
@@ -51,8 +51,8 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `analog_input_4_voltage` | — | sensor | Observation; model evidence required |
 | `auto_mode_active` | — | binary_sensor | Observation; model evidence required |
 | `balance_select` | — | select | Full write behavior in fake UART only |
-| `bathroom_switch_2_input` | — | binary_sensor | Observation; model evidence required |
-| `bathroom_switch_input` | — | binary_sensor | Observation; model evidence required |
+| `bathroom_switch_2_input` | binary_sensor | binary_sensor | Observation; model evidence required |
+| `bathroom_switch_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `bathroom_switch_off_delay` | — | number | Full write behavior in fake UART only |
 | `bathroom_switch_off_delay_minutes` | sensor | sensor | Observation; model evidence required |
 | `bathroom_switch_on_delay` | — | number | Full write behavior in fake UART only |
@@ -110,7 +110,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `exhaust_fan_speed` | sensor | sensor | Observation; model evidence required |
 | `exhaust_fan_speed_rpm` | sensor | sensor | Observation; model evidence required |
 | `external_filter_full` | — | binary_sensor | Observation; model evidence required |
-| `external_filter_input` | — | binary_sensor | Observation; model evidence required |
+| `external_filter_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `extractor_hood_switch_off_delay` | — | number | Full write behavior in fake UART only |
 | `extractor_hood_switch_off_delay_minutes` | sensor | sensor | Observation; model evidence required |
 | `fan_key` | — | button | Full write behavior in fake UART only |
@@ -133,7 +133,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `frost_protection_select` | — | select | Full write behavior in fake UART only |
 | `frost_symbol_active` | — | binary_sensor | Observation; model evidence required |
 | `heat_recovery_efficiency` | sensor (experimental only) | sensor | Observation; model evidence required |
-| `heat_recovery_input` | — | binary_sensor | Observation; model evidence required |
+| `heat_recovery_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `init_mode` | — | switch | Full write behavior in fake UART only |
 | `init_mode_active` | — | binary_sensor | Observation; model evidence required |
 | `intake_fan_speed` | sensor | sensor | Observation; model evidence required |
@@ -144,12 +144,12 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `kitchen_hood_present` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `kitchen_hood_sensor_present` | — | binary_sensor | Observation; model evidence required |
 | `kitchen_hood_speed_up` | — | number | Full write behavior in fake UART only |
-| `kitchen_hood_switch_input` | — | binary_sensor | Observation; model evidence required |
+| `kitchen_hood_switch_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `kitchen_hood_temperature` | sensor | sensor | Observation; model evidence required |
-| `l1_switch_input` | — | binary_sensor | Observation; model evidence required |
+| `l1_switch_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `l1_switch_off_delay` | — | number | Full write behavior in fake UART only |
 | `l1_switch_off_delay_minutes` | sensor | sensor | Observation; model evidence required |
-| `l2_switch_input` | — | binary_sensor | Observation; model evidence required |
+| `l2_switch_input` | binary_sensor | binary_sensor | Observation; model evidence required |
 | `last_error` | text_sensor | text_sensor | Observation; model evidence required |
 | `level0_hours` | sensor | sensor | Observation; model evidence required |
 | `level1_hours` | sensor | sensor | Observation; model evidence required |

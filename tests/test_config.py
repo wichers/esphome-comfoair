@@ -38,6 +38,8 @@ frost_protection_level preheating_valve component_version cc_ease_display cc_eas
 bootloader_version firmware_version connector_board_version cc_ease_version cc_luxe_version
 last_error second_last_error third_last_error
 filter_reset error_reset
+l1_switch_input l2_switch_input bathroom_switch_input kitchen_hood_switch_input
+external_filter_input heat_recovery_input bathroom_switch_2_input
 """.split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
 ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
 
@@ -183,6 +185,21 @@ class ConfigTests(unittest.TestCase):
         self.assert_rejection(
             "climate_temperature_source", entities={"climate_temperature_source": "outside_air"}
         )
+
+    def test_digital_input_diagnostics_are_individually_optional(self):
+        """A configured input does not implicitly register other input entities."""
+        result, generated = self.run_config(
+            entities={"l1_switch_input": {"name": "Switch L1"}}, generate=True
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("set_l1_switch_input(", generated)
+        for key in (
+            "l2_switch_input", "bathroom_switch_input", "kitchen_hood_switch_input",
+            "external_filter_input", "heat_recovery_input", "bathroom_switch_2_input",
+        ):
+            self.assertNotIn(f"set_{key}(", generated)
+        validated = self.validated_climate(entities={"l1_switch_input": {"name": "Switch L1"}})
+        self.assertEqual(validated["l1_switch_input"]["entity_category"], "diagnostic")
 
     def test_explicit_size_select(self):
         """Existing named and ID-only selects still generate code."""

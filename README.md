@@ -376,6 +376,42 @@ the formerly ignored `initial_value` option is no longer accepted.
 For visualization:
 Checkout https://github.com/wichers/lovelace-comfoair and follow the instructions.
 
+## Digital input readback (optional, unreleased)
+
+If your existing unit traffic includes `0x04` (digital inputs), you may expose
+its raw input flags without adding any UART requests:
+
+```yaml
+comfoair:
+  # Existing UART configuration ...
+  l1_switch_input:
+    name: L1 input
+  bathroom_switch_input:
+    name: Bathroom switch input
+  external_filter_input:
+    name: External filter input
+```
+
+The other optional keys are `l2_switch_input`, `kitchen_hood_switch_input`,
+`heat_recovery_input` and `bathroom_switch_2_input` (Luxe-specific). These bits
+show the **unit's last reported electrical input states**, not accessory
+installation, actual ventilation level or whether a filter needs replacement.
+Short pulses between messages can be missed; do not treat these as safety
+interlocks or use them to infer an installed accessory.
+
+The stable driver does **not** schedule `0x03`. These entities stay unknown if
+another controller or the unit does not supply a valid `0x04` response during
+normal traffic. This limits the feature to existing traffic on supported
+panel/PC or unsolicited-response installations, not typical direct UART.
+Observations expire after `communication_timeout` without a new `0x04`; a busy
+proxy delays publication until the existing bus is safe. Other valid replies
+cannot refresh these flags. No settings or controls are changed.
+
+The [actual WHR 930 input response](https://community.home-assistant.io/t/18473/57)
+records all inputs inactive; active combinations and proxy callback timing
+are synthetic tests, not physical hardware verification. See the
+[feature evidence gates](doc/integration-unleashed.md#passive-digital-inputs).
+
 ## CC Ease display (optional, unreleased)
 
 If your unit already sends CC Ease display frames, you can expose its last observed
