@@ -77,6 +77,7 @@ public:
   using ComfoAirComponent::caRxIdx_u8;
   using ComfoAirComponent::check_communication_;
   using ComfoAirComponent::checkRx_;
+  using ComfoAirComponent::check_key_goals_;
   using ComfoAirComponent::connector_board_version_;
   using ComfoAirComponent::connector_board_version_received_;
   using ComfoAirComponent::control_gap_ms_;
@@ -127,6 +128,7 @@ public:
   using ComfoAirComponent::response_for_command_;
   using ComfoAirComponent::send_control_command_;
   using ComfoAirComponent::started_at_;
+  using ComfoAirComponent::start_key_goal_;
   using ComfoAirComponent::status_payload_valid_;
   using ComfoAirComponent::status_written_at_;
   using ComfoAirComponent::update_counter_;

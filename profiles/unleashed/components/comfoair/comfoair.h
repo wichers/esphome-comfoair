@@ -936,7 +936,7 @@ protected:
     if (this->synthetic_full_protocol_)
       this->level_retries_ = LEVEL_RETRIES;
 #endif
-    this->level_written_at_ = millis();
+    this->note_level_written_(millis());
   }
 
   // True while a fan level write without a proxy is queued or not confirmed.
@@ -999,7 +999,7 @@ protected:
     this->level_retries_--;
     ESP_LOGW(TAG, "Unit reports level %u instead of %d, sending it again", reported, this->requested_level_);
     if (this->send_level_command_(static_cast<uint8_t>(this->requested_level_)))
-      this->level_written_at_ = millis();
+      this->note_level_written_(millis());
   }
 
   bool set_comfort_temperature_(float temperature)
@@ -1290,11 +1290,28 @@ protected:
     bool active{false};
     bool level_sent{false}; // the first attempt was a level command
     bool moved{false};      // an attempt changed what the display shows
+    bool level_written_since{false}; // real timestamp update, not a stale value from a previous millis epoch
     uint8_t target{0};
     uint8_t before{0}; // state shown before the last attempt
     uint8_t attempts{0};
     uint32_t since{0}; // start, or last attempt
   };
+
+  // Every existing assignment to the level timestamp goes through this
+  // helper. A goal must distinguish a real event after its anchor from a
+  // timestamp (including zero) left over from an older millis epoch.
+  void note_level_written_(uint32_t now)
+  {
+    this->level_written_at_ = now;
+    this->boost_goal_.level_written_since = true;
+    this->fans_goal_.level_written_since = true;
+  }
+
+  static void reset_key_goal_since_(KeyGoal &goal, uint32_t now)
+  {
+    goal.since = now;
+    goal.level_written_since = false;
+  }
 
   bool keys_used_() const
   {
@@ -1365,14 +1382,19 @@ protected:
 
   void start_key_goal_(KeyGoal &goal, uint8_t target)
   {
-    // The same wish again must not press the key again, unless a level sent since
-    // has ended the boost.
-    if (goal.active && goal.target == target && static_cast<int32_t>(this->level_written_at_ - goal.since) <= 0)
+    // The same wish again must not press the key again, unless a level sent
+    // since has ended the boost. thk29/Juxi98 (b762979): compare unsigned
+    // elapsed ages rather than the signed timestamp difference at 2^31 ms.
+    // The event flag additionally handles a stale/never-written timestamp
+    // across a complete uint32_t clock rollover; zero can also be a real write.
+    const uint32_t now = millis();
+    if (goal.active && goal.target == target &&
+        (!goal.level_written_since || now - this->level_written_at_ >= now - goal.since))
       return;
     goal = KeyGoal{};
     goal.active = true;
     goal.target = target;
-    goal.since = millis();
+    reset_key_goal_since_(goal, now);
     // Ask for the display and for the level.
     this->key_releases_ = std::max<uint8_t>(this->key_releases_, 1);
     this->refresh_level_ = true;
@@ -1480,12 +1502,14 @@ protected:
   {
     if (this->init_wanted_ >= 0)
     {
-      this->boost_goal_.since = this->fans_goal_.since = millis(); // They wait.
+      const uint32_t now = millis();
+      reset_key_goal_since_(this->boost_goal_, now); // They wait.
+      reset_key_goal_since_(this->fans_goal_, now);
       this->check_init_mode_();
     }
     else if (this->boost_goal_.active)
     {
-      this->fans_goal_.since = millis(); // Its time starts after the boost.
+      reset_key_goal_since_(this->fans_goal_, millis()); // Its time starts after the boost.
       this->check_key_goal_(this->boost_goal_, true);
     }
     else if (this->fans_goal_.active)
@@ -1568,7 +1592,7 @@ protected:
     }
     goal.before = shown;
     goal.attempts++;
-    goal.since = millis(); // Sending can take several ms.
+    reset_key_goal_since_(goal, millis()); // Sending can take several ms.
   }
 
   // The display of a CC-Ease (0x3C, at least 10 bytes). The upper bits of the
@@ -2658,7 +2682,9 @@ protected:
     }
     if (command == CMD_SET_LEVEL)
     {
-      this->level_written_at_ = this->display_changed_at_ = millis();
+      const uint32_t now = millis();
+      this->note_level_written_(now);
+      this->display_changed_at_ = now;
       this->display_settling_ = true; // A level can end a boost.
       this->reported_level_ = data[0];
     }

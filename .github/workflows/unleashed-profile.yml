@@ -47,6 +47,11 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: halt_on_error=1
+      - run: esphome compile tests/key-uptime.yaml
+      - run: tests/.esphome/build/comfoair-key-uptime/.pioenvs/comfoair-key-uptime/program
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1
   embedded-compile:
     runs-on: ubuntu-latest
     strategy:

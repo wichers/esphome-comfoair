@@ -1,0 +1,58 @@
+esphome:
+  name: comfoair-key-uptime
+  build_flags:
+    - -Dclock_gettime=comfoair_test_clock_gettime
+    - -fsanitize=address,undefined
+    - -fno-omit-frame-pointer
+  includes:
+    - ../../../tests/protocol_clock.h
+    - key_uptime_test.h
+    - protocol_test.h
+    - key_test.h
+    - recorder_test.h
+    - accessories_test.h
+    - panel_test.h
+    - values_test.h
+  on_boot:
+    priority: 800
+    then:
+      - lambda: |-
+          exit(run_key_uptime_tests());
+host:
+logger:
+  on_message:
+    level: INFO
+    then:
+      - lambda: test_log().push_back(std::string(tag) + " " + message);
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [comfoair]
+uart:
+  id: uart_bus
+  port: /dev/null
+  baud_rate: 9600
+comfoair:
+  name: Protocol test
+  uart_id: uart_bus
+  # Its default filter compiles the sensor filters the tests use.
+  supply_air_temperature:
+    name: Supply air
+    internal: true
+  # Compiles the recorder.
+  read_all_data:
+    name: Read all data
+    internal: true
+  # Compiles the password. The tests make their own.
+  settings_reset:
+    name: Settings reset
+    internal: true
+  settings_reset_password:
+    name: Password
+    password: unused
+    internal: true
+  # Compiles the accessories.
+  priority_select:
+    name: Priority
+    internal: true

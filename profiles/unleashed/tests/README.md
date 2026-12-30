@@ -43,6 +43,31 @@ ESP8266 and an entity-minimal configuration.
 All fixtures use local component sources, so CI tests the PR rather than a published version.
 Version pins are deliberate: update them when testing new releases.
 
+### Key-goal uptime regression
+
+`tests/key-uptime.yaml` runs the same component and fake UART with the root
+native harness's deterministic clock (redirected POSIX `clock_gettime`).
+It tests actual boost and fan-selection goal restart behavior immediately
+below, at and above `2^31` ms, before/during/after a complete `uint32_t` clock
+rollover, no prior level write, older and later level writes, a level written
+at exactly the goal millisecond, and an actual write at the rollover value
+zero. Two full key-lifecycle replays also verify the initial boost press
+and absence of a second press at the signed threshold and full rollover.
+A waiting fan goal also retains its independent refreshed timestamp anchor.
+These are synthetic host-only cases, not a physical key or installer test.
+Run them in addition to the ordinary fake-UART suite:
+
+```sh
+esphome compile tests/key-uptime.yaml
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
+  tests/.esphome/build/comfoair-key-uptime/.pioenvs/comfoair-key-uptime/program
+```
+
+Source: [thk29's report](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8232905099)
+and [Juxi98's signed-uptime fix](https://github.com/Juxi98/comfoair-unleashed/commit/b762979b821ad0a202b693c8731ae8a7a879903c).
+Only the key-goal portion is integrated here. The other upstream poll change
+and experimental write/physical-deployment gates are unchanged.
+
 These tests run on a computer. They do not show how a real unit or Home
 Assistant reacts. The original efficiency estimates and recorder callbacks
 remain experimental; see the [physical-release gates](../../../doc/integration-unleashed.md)
