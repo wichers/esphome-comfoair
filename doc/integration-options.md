@@ -4,7 +4,7 @@ Generated from the two component registrations. This records names and policy, *
 The climate entity and its level/temperature controls are separate from these optional entities.
 See the [device and release gates](integration-unleashed.md) and the [fork option reference](../profiles/unleashed/doc/entities.md).
 
-- Main driver on this branch: 105 optional entity keys, including 2 experimental temperature-ratio candidates.
+- Main driver on this branch: 106 optional entity keys, including 2 experimental temperature-ratio candidates.
 - Imported profile: 245 optional entity keys; 103 names shared.
 
 | YAML entity key | Main driver on this branch | Imported profile | Imported profile gate |
@@ -229,6 +229,7 @@ See the [device and release gates](integration-unleashed.md) and the [fork optio
 | `rf_learning_mode` | — | binary_sensor | Observation; model evidence required |
 | `rf_module_present` | — | binary_sensor | Observation; model evidence required |
 | `rf_telegram` | — | text_sensor | Raw diagnostics opt-in; read-all actively polls |
+| `rf_timer_active` | binary_sensor | — | — |
 | `rs232_mode_select` | — | select | Full write behavior in fake UART only |
 | `running_level` | — | sensor | Observation; model evidence required |
 | `second_last_error` | text_sensor | text_sensor | Observation; model evidence required |
