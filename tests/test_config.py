@@ -37,7 +37,7 @@ frost_protection_active filter_status_full type size filter_status error_status
 frost_protection_level preheating_valve component_version cc_ease_display cc_ease_display_raw size_select sync_fan_levels
 bootloader_version firmware_version connector_board_version cc_ease_version cc_luxe_version
 last_error second_last_error third_last_error
-filter_reset error_reset
+filter_reset error_reset rf_timer_active
 """.split() + [f"p{bit}_active" for bit in (*range(10, 20), *range(90, 98))]
 ALL_ENTITIES = {key: {"name": key} for key in (*MEASUREMENTS, *FAN_NUMBERS, *DEVICE_STATES)}
 

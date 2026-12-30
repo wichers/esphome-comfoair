@@ -143,6 +143,7 @@ CONF_FROST_PROTECTION_LEVEL = "frost_protection_level"
 CONF_FILTER_HOURS = "filter_hours"
 CONF_SUMMER_MODE = "summer_mode"
 
+CONF_RF_TIMER_ACTIVE = "rf_timer_active"
 CONF_P10_ACTIVE = "p10_active"
 CONF_P11_ACTIVE = "p11_active"
 CONF_P12_ACTIVE = "p12_active"
@@ -249,6 +250,7 @@ helper_comfoair = {
         CONF_P12_ACTIVE,
         CONF_P13_ACTIVE,
         CONF_P14_ACTIVE,
+        CONF_RF_TIMER_ACTIVE,
         CONF_P15_ACTIVE,
         CONF_P16_ACTIVE,
         CONF_P17_ACTIVE,
@@ -612,6 +614,9 @@ comfoair_sensors_schemas = cv.Schema(
         cv.Optional(CONF_P12_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P13_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P14_ACTIVE): _parameter_active_schema(),
+        cv.Optional(CONF_RF_TIMER_ACTIVE): binary_sensor.binary_sensor_schema(
+            device_class=DEVICE_CLASS_RUNNING, icon="mdi:timer-outline",
+        ),
         cv.Optional(CONF_P15_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P16_ACTIVE): _parameter_active_schema(),
         cv.Optional(CONF_P17_ACTIVE): _parameter_active_schema(),

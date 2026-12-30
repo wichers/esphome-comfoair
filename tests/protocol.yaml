@@ -14,6 +14,7 @@ esphome:
     - protocol_decoders.h
     - protocol_efficiencies.h
     - protocol_frames.h
+    - protocol_rf_timer.h
     - protocol_proxy.h
     - protocol_test.h
     - protocol_diagnostics.h
@@ -52,6 +53,9 @@ comfoair:
   component_version:
     id: reported_component_version
     name: ComfoAir Component Version
+  rf_timer_active:
+    id: rf_timer_flag
+    name: RF timer active
   cc_ease_display_raw:
     id: display_raw
     name: Display raw

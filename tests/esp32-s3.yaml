@@ -20,6 +20,8 @@ comfoair:
   id: comfoair_id
   name: ComfoAir
   uart_id: uart_bus
+  rf_timer_active:
+    name: RF timer active
   cc_ease_display_raw:
     name: CC Ease raw display
   cc_ease_display:

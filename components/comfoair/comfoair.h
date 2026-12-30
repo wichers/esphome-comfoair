@@ -260,6 +260,20 @@ public:
       return;
     }
 
+    // Only the new aggregate entity opts into extra reads. Keep the existing
+    // startup/recovery and write-confirmation paths; do not steal an RX slot
+    // from a panel which is still transmitting. Resume the same telemetry slot.
+    if (this->rf_timer_active_ && this->status_payload_valid_ && this->update_counter_ >= 0 &&
+        millis() - this->last_rf_poll_ >= RF_TIMER_POLL_MS && !this->rf_poll_yield_)
+    {
+      // Even if a partial frame prevents this optional read, give the next
+      // regular tick back to the existing scheduler (including its recovery).
+      this->rf_poll_yield_ = true;
+      if (this->safe_to_publish_observation_() && this->available() == 0 && this->caRxIdx_u8 == 0)
+        this->write_command_(CMD_GET_STATUS, nullptr, 0);
+      return;
+    }
+
     ESP_LOGD(TAG, "Component update: %d", update_counter_);
     // A slot without configured entities sends nothing and must still advance.
     // Only a send that fails in this update keeps the slot for the next update.
@@ -323,6 +337,7 @@ public:
       return;
     }
 
+    this->rf_poll_yield_ = false;
     update_counter_++;
     if (update_counter_ > 10 || (update_counter_ == 10 && this->status_payload_valid_))
     {
@@ -396,6 +411,7 @@ public:
     // Finish forwarding before publishing sensor callbacks.
     this->publish_display_();
 #endif
+    this->publish_rf_timer_();
     this->publish_observed_diagnostics_();
     this->publish_efficiencies_();
   }
@@ -554,6 +570,8 @@ protected:
       return false;
     }
     this->expected_reply_ = response_for_command_(command);
+    if (command == CMD_GET_STATUS && this->rf_timer_active_)
+      this->last_rf_poll_ = millis();
     if (command == CMD_SET_VENTILATION_LEVEL)
     {
       // A sent write may have succeeded or failed; neither copy is safe to reuse yet.
@@ -1275,6 +1293,13 @@ protected:
         p14_active->publish_state(msg_data[6] & 0x10);
       }
 
+      if (this->rf_timer_active_)
+      {
+        this->last_rf_reply_ = this->last_rf_poll_ = millis();
+        this->rf_reply_fresh_ = true;
+        this->rf_timer_value_ = (msg_data[6] & 0x60) != 0; // P15 (short RF) or P16 (long RF).
+        this->rf_publish_pending_ = true;
+      }
       if (p15_active != nullptr)
       {
         p15_active->publish_state(msg_data[6] & 0x20);
@@ -1563,6 +1588,7 @@ protected:
     else if (age > this->communication_timeout_ && !this->communication_timed_out_)
     {
       this->communication_timed_out_ = true;
+      this->expire_rf_timer_();
       this->status_set_warning("No valid ComfoAir response");
       this->fan_levels_valid_ = false;
       for (uint8_t i = 0; i < this->queued_command_count_; i++)
@@ -1628,6 +1654,31 @@ protected:
     return !this->has_proxy_uart_ ||
            (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && this->proxy_rx_idx_ == 0 &&
             !this->proxy_msg_pending_ && !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
+  }
+
+  void expire_rf_timer_()
+  {
+    if (this->rf_reply_fresh_)
+    {
+      this->rf_reply_fresh_ = false;
+      this->rf_publish_pending_ = true;
+    }
+  }
+
+  void publish_rf_timer_()
+  {
+    if (!this->rf_timer_active_)
+      return;
+    // Other healthy replies must not keep an old RF state alive indefinitely.
+    if (this->rf_reply_fresh_ && millis() - this->last_rf_reply_ > 3 * RF_TIMER_POLL_MS)
+      this->expire_rf_timer_();
+    if (!this->rf_publish_pending_ || !this->safe_to_publish_observation_())
+      return;
+    this->rf_publish_pending_ = false;
+    if (this->rf_reply_fresh_)
+      this->rf_timer_active_->publish_state(this->rf_timer_value_);
+    else
+      this->rf_timer_active_->invalidate_state();
   }
 
   void publish_observed_diagnostics_()
@@ -2283,6 +2334,14 @@ protected:
   bool awaiting_fan_readback_request_{false};
   bool fan_poll_pending_{false};
   uint32_t fan_poll_started_at_{0};
+  static constexpr uint32_t RF_TIMER_POLL_MS = 30000;
+  uint32_t last_rf_poll_{0};
+  uint32_t last_rf_reply_{0};
+  bool rf_poll_yield_{false};
+  bool rf_reply_fresh_{false};
+  bool rf_timer_value_{false};
+  bool rf_publish_pending_{false};
+  binary_sensor::BinarySensor *rf_timer_active_{nullptr};
   uint32_t started_at_{0};
   uint32_t last_valid_response_{0};
   uint32_t last_health_check_{0};
@@ -2598,6 +2657,7 @@ public:
   void set_p12_active(binary_sensor::BinarySensor *p12_active) { this->p12_active = p12_active; };
   void set_p13_active(binary_sensor::BinarySensor *p13_active) { this->p13_active = p13_active; };
   void set_p14_active(binary_sensor::BinarySensor *p14_active) { this->p14_active = p14_active; };
+  void set_rf_timer_active(binary_sensor::BinarySensor *sensor) { this->rf_timer_active_ = sensor; }
   void set_p15_active(binary_sensor::BinarySensor *p15_active) { this->p15_active = p15_active; };
   void set_p16_active(binary_sensor::BinarySensor *p16_active) { this->p16_active = p16_active; };
   void set_p17_active(binary_sensor::BinarySensor *p17_active) { this->p17_active = p17_active; };
