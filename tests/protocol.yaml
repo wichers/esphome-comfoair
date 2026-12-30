@@ -8,6 +8,7 @@ esphome:
     - -fsanitize=address,undefined
     - -fno-omit-frame-pointer
   includes:
+    - protocol_probe_flags.h
     - protocol_clock.h
     - protocol_support.h
     - protocol_controls.h
@@ -58,3 +59,5 @@ comfoair:
   cc_ease_display:
     id: display_text
     name: Display text
+  outside_air_sensor_present:
+    name: Optional outside air probe

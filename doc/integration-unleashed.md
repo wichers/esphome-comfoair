@@ -24,6 +24,7 @@ service semantics. In particular:
 | Stable direct UART, climate and proxy | Existing defaults and regression suite remain active | Preserve entity IDs, queue/ACK ordering, disconnect recovery and fan calibration as features move |
 | CC Ease display | Two individually optional observations of valid unit-to-panel `0x3C` frames in the stable driver; latest snapshot published after safe serial idle | CA350 Lux/CC Ease paired-direction capture; display decoding is not proof of boost or proxy hardware behavior |
 | Versions, past faults | Stable optional decoder for version/history, including shortened replies; no extra queries for these sensors | Keep publication after forwarding without delaying a panel ACK |
+| Temperature probe presence | Seven opt-in read-only flags on the existing `D2` reply, independent of temperature values. Replays a checksum-bearing CA350 / CC Ease frame from #113 | Firmware not tested on a physical unit. EWT/reheater/hood *present* only exercised with synthetic masks; no new accessory polling or controls |
 | Temperatures, presence, heat recovery, analog/accessory and hour data | Fork decoders and fake-unit tests; the merged source includes two opt-in, experimental guarded temperature-ratio observations in the main driver | Physical-release blockers: per-model length/presence handling, independently fresh fan/bypass/frost/temperature evidence, invalidation on disconnect and proper callback ordering; no promotion without the dedicated gates below |
 | Panel, RF, Combiflow, recorder | Full parser, capture fixtures, tap and catalogue in the profile; recorder callbacks remain experimental | Physical-release blockers: privacy-by-default, feature-specific captures, bounded memory and callbacks outside critical receive paths. Test slow observers during partial frames and pending panel ACKs. Never publish raw IDs as evidence |
 | Read-all | Actual active sweep, isolated from normal monitoring; raw diagnostics explicitly required | Budget and deduplicate requests, report missing registers, and compare bus timing on each supported topology |
@@ -42,6 +43,24 @@ service semantics. In particular:
 | WHR 930 (owner-confirmed), direct UART | [Live observation and model clarification](hardware.md#whr-930-direct-uart--28-december-2026) on merged main driver with unchanged original configuration: successful OTA, normal status/readback and unchanged calibration | Exact ventilation-unit firmware/model suffix, physical control/installer writes, CC Ease/proxy, isolated Unleashed profile and experimental temperature ratios |
 | CA200/500/550, ComfoD 300/350/450/550, WHR 950 and other WHR 930 revisions | Supported protocol families in upstream README; short replies vary across revisions | No blanket validation of imported functions. Report model, firmware, panel and direction; do not pad a short response with zeros |
 | G90-300 on RS485/Avignon, E300/E400 on Modbus, Q350/Q450/Q600 on CAN | Different bus or protocol | Not made compatible by this merge |
+
+### What the temperature-probe fixtures actually establish
+
+| Evidence | Covered | Not covered |
+| --- | --- | --- |
+| CA350 + CC Ease: [Unleashed captured frames](../profiles/unleashed/tests/recorder_test.h), cited to [#113](https://github.com/wichers/esphome-comfoair/issues/113) | Replayed the complete `0xD2` wire frame, including checksum `88`: mask `0F` means four air probes reported present and three accessory probes absent | Live timing of this build; no installed accessory was observed |
+| Native fake UART, direct and proxy | Each presence bit, reserved bit, malformed/short frames, expiry/recovery, unchanged polling, and no new observation callback before forwarding the panel ACK | Live HA, every model, other firmware lengths and physical accessories |
+| WHR 930, CA160, CA200, WHR 950 | Related earlier evidence is described in the matrix above | No field test of these seven entities on those units |
+
+**Next read-only migration groups:** accessory telemetry (analog, enthalpy,
+cooling, post-heating) needs an anonymised reply from a unit **with** the
+accessory, including its presence semantics, before making additional polls.
+Panel symbols/inputs need a known panel model, direction, semantics and a
+paired ACK trace; RF and raw diagnostics also need privacy checks. Aggregate
+faults / remaining filter time need representative active, empty, stale and
+short replies (remaining time combines distinct registers). Do not advertise
+new control support on the basis of these observation tests. Keep installer /
+reset, simulated keys and writes behind the existing release gates below.
 
 ## Experimental temperature ratios
 

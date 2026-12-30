@@ -396,6 +396,9 @@ public:
     // Finish forwarding before publishing sensor callbacks.
     this->publish_display_();
 #endif
+#ifdef USE_COMFOAIR_TEMPERATURE_PROBE_FLAGS
+    this->publish_temperature_probe_flags_();
+#endif
     this->publish_observed_diagnostics_();
     this->publish_efficiencies_();
   }
@@ -1150,6 +1153,14 @@ protected:
     }
     case RES_GET_TEMPERATURES:
     {
+#ifdef USE_COMFOAIR_TEMPERATURE_PROBE_FLAGS
+      // Already validated the complete 9-byte payload. Only the unit's own
+      // presence mask is evidence, not a plausible-looking temperature byte.
+      this->probe_mask_ = msg_data[5] & 0x7F;
+      this->probe_seen_at_ = millis();
+      this->probe_valid_ = true;
+      this->probe_pending_ = 0x7F;
+#endif
       if (this->efficiency_enabled_())
       {
         // Use the presence-bearing D2 reply, not the four unqualified values in 0x10.
@@ -1629,6 +1640,45 @@ protected:
            (this->bus_owner_ == BusOwner::IDLE && this->caRxIdx_u8 == 0 && this->proxy_rx_idx_ == 0 &&
             !this->proxy_msg_pending_ && !this->in_display_quiet_window_() && this->uart_proxy_.available() == 0);
   }
+
+#ifdef USE_COMFOAIR_TEMPERATURE_PROBE_FLAGS
+  // Juxi98's Unleashed 0xD2 observations, adapted to the main driver's
+  // existing polling and proxy rules. No storage in configurations without them.
+  binary_sensor::BinarySensor *probe_flags_[7]{};
+  uint32_t probe_seen_at_{0};
+  uint8_t probe_mask_{0};
+  bool probe_valid_{false};
+  uint8_t probe_pending_{0};
+
+  void publish_temperature_probe_flags_()
+  {
+    if (this->probe_valid_ && millis() - this->probe_seen_at_ > this->communication_timeout_)
+    {
+      this->probe_valid_ = false;
+      this->probe_pending_ = 0x7F;
+    }
+    if (!this->probe_pending_ || !this->safe_to_publish_observation_())
+      return;
+
+    for (uint8_t i = 0; i < 7; ++i)
+    {
+      const uint8_t bit = 1u << i;
+      if (!(this->probe_pending_ & bit))
+        continue;
+      // A preceding observer may have started a new bus transaction.
+      if (!this->safe_to_publish_observation_())
+        return;
+      this->probe_pending_ &= ~bit;
+      if (auto *entity = this->probe_flags_[i])
+      {
+        if (this->probe_valid_)
+          entity->publish_state((this->probe_mask_ & bit) != 0);
+        else
+          entity->invalidate_state();
+      }
+    }
+  }
+#endif
 
   void publish_observed_diagnostics_()
   {
@@ -2476,6 +2526,15 @@ public:
   };
   void set_ventilation_level(sensor::Sensor *ventilation_level) { this->ventilation_level = ventilation_level; };
   void set_bypass_valve(sensor::Sensor *bypass_valve) { this->bypass_valve = bypass_valve; };
+#ifdef USE_COMFOAIR_TEMPERATURE_PROBE_FLAGS
+  void set_outside_air_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[0] = sensor; }
+  void set_supply_air_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[1] = sensor; }
+  void set_return_air_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[2] = sensor; }
+  void set_exhaust_air_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[3] = sensor; }
+  void set_ewt_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[4] = sensor; }
+  void set_reheating_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[5] = sensor; }
+  void set_kitchen_hood_sensor_present(binary_sensor::BinarySensor *sensor) { this->probe_flags_[6] = sensor; }
+#endif
   void set_bypass_present(binary_sensor::BinarySensor *bypass_present) { this->bypass_present = bypass_present; };
   void set_enthalpy_present(binary_sensor::BinarySensor *enthalpy_present)
   {

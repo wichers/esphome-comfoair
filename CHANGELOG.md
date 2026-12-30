@@ -11,6 +11,10 @@ component changes; ESPHome itself has a separate version.
   in hex) and `cc_ease_display` (readable display). Adapted from Juxi98's GPL-3.0
   decoder, using ChristianGue's recorded CA350 Lux payload (#113). No change to
   the default firmware's polling, display proxy or Home Assistant entities.
+- Seven optional temperature-probe presence diagnostics from the existing
+  temperature reply: T1–T4, ground exchanger, reheating and kitchen hood.
+  No added UART queries or writes. The CA350 / CC Ease frame was replayed
+  in software; these new entities have not been tested on physical hardware.
 
 ## [1.2.1]
 

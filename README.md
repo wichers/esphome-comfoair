@@ -33,6 +33,27 @@ version/status requests, the regular ten-slot sensor cycle takes roughly 20
 seconds. While unit status is missing, an extra slot retries it without
 replacing telemetry polls.
 
+**Development branch: optional probe diagnostics.** To see whether a temperature
+probe is reported as present (not whether its measured value is valid), add one
+or more fields under the existing `comfoair:` block, for example:
+
+```yaml
+  outside_air_sensor_present:
+    name: Outside air probe present
+  ewt_sensor_present:
+    name: Ground heat exchanger probe present
+```
+
+The other keys are `supply_air_sensor_present`, `return_air_sensor_present`,
+`exhaust_air_sensor_present`, `reheating_sensor_present`, and
+`kitchen_hood_sensor_present`. These read bits 0–6 of byte 5 (zero-based) of
+the **already polled** temperature reply `0xD2`; no extra request or control
+command is sent. They start unknown, then expire after `communication_timeout`
+without a valid `D2`, even if other replies are still arriving. Publication
+(including expiry) waits for a safe gap in proxy traffic. Existing equipment
+options such as `ewt_present` are separate from probe presence. See the
+[model evidence and hardware limits](doc/integration-unleashed.md#what-the-temperature-probe-fixtures-actually-establish).
+
 Ready-to-adapt MQTT/web-server examples are included for `esp32-s3-devkitc-1`
 and `wemos_d1_mini32` boards. They intentionally leave the Home Assistant
 native API disabled. Copy `secrets.example.yaml` to `secrets.yaml` and replace

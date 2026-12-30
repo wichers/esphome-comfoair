@@ -30,6 +30,8 @@ FAN_NUMBERS = [
     for speed in ("absent", "low", "medium", "high")
 ]
 DEVICE_STATES = """
+outside_air_sensor_present supply_air_sensor_present return_air_sensor_present exhaust_air_sensor_present
+ewt_sensor_present reheating_sensor_present kitchen_hood_sensor_present
 connected bypass_present enthalpy_present ewt_present options_present fireplace_present
 kitchen_hood_present postheating_present postheating_pwm_mode_present preheating_present
 bypass_valve_open preheating_state preheating_active summer_mode supply_fan_active
