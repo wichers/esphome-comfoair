@@ -402,7 +402,13 @@ window ends, and no transaction or partial frame remains. Continuous traffic
 can postpone updates indefinitely; only the latest valid frame is published.
 The interpretation uses [Juxi98's segment decoder](https://github.com/Juxi98/comfoair-unleashed/blob/c681600136d811dbb25ab12f34dffe9f07569f42/components/comfoair/frames.h)
 and ChristianGue's [CA350 Lux evidence](https://github.com/wichers/esphome-comfoair/issues/113).
-Unknown digit patterns show `?`. The physical proxy path and the meaning of all
+[thk29's ComfoAir 200 D R VV captures](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8212415983)
+confirm the minute and weekday changes, fan arrows, filter, temperature glyphs,
+blinking bypass and the small boost-timer `t`. Tests replay the reported payloads
+with synthesized framing, not the contributor's firmware or full UART traces.
+A displayed C or F is decoded from its glyph; unknown unit segments remain
+visible in the diagnostic output. Bypass blink transitions remain observable,
+not a stable physical bypass position. Unknown digit patterns show `?`. The physical proxy path and the meaning of all
 symbols have not been independently verified on a CA350 Lux; see the
 [hardware notes](doc/hardware.md#cc-ease-on-comfoair-350-lux-not-yet-verified).
 

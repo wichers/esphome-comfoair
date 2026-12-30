@@ -52,6 +52,8 @@ inline void run_protocol_tests()
 {
   run_case("CC Ease display adds no polls", check_ccease_poll_parity);
   run_case("CC Ease passive display path", check_passive_ccease);
+  run_case("CC Ease ComfoAir 200 captured payloads", check_ccease_comfoair_200_captures);
+  run_case("CC Ease synthetic interrupted frames recover safely", check_ccease_interrupted_frame_recovery);
   run_case("CC Ease callback waits for display ACK", check_ccease_callback_mirror);
   run_case("CC Ease preserves proxy ACK characterization", run_ccease_characterization);
   run_case("escape framing across all 256 suffix bytes", wire_escapes_all_prefix_suffix_pairs);

@@ -12,6 +12,14 @@ component changes; ESPHome itself has a separate version.
   decoder, using ChristianGue's recorded CA350 Lux payload (#113). No change to
   the default firmware's polling, display proxy or Home Assistant entities.
 
+### Fixed
+
+- CC Ease optional display text recognizes the Celsius/Fahrenheit glyph and
+  the small boost timer `t`. Replay tests for real ComfoAir 200 D R VV payloads
+  from #113 preserve individual fan arrows, minute/day rollover and bypass
+  blinking. No physical test of this driver's proxy is claimed. Nested-ACK
+  framing remains unchanged pending complete captures.
+
 ## [1.2.1]
 
 ### Added
