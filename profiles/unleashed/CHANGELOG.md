@@ -18,6 +18,15 @@ on its own, starting at 1.0.0. What changed in the original up to its version 1.
 - The lines of `frame_log` are numbered: a missing number shows that a line was lost.
 - `read_all_data` no longer starts again while it is still reading.
 
+### Fixed
+
+- Preserve a pending boost or fan-selection key goal when its same wish is
+  repeated after prolonged uptime. Port thk29/Juxi98's unsigned-age fix from
+  [b762979](https://github.com/Juxi98/comfoair-unleashed/commit/b762979b821ad0a202b693c8731ae8a7a879903c),
+  and distinguish recorded level request/write events since the goal anchor from old
+  timestamps at a complete `millis()` rollover. Host-clock boundary tests
+  cover both; this changes the isolated profile only, not the stable driver.
+
 ## [Unleashed 1.0.0]
 
 December 2026. The first version, compared here with version 1.1.0 of the original and its
