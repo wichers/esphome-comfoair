@@ -79,13 +79,14 @@ inline void check_ccease_reply(const std::vector<uint8_t> &reply, bool immediate
 inline void run_ccease_characterization()
 {
   // Same empty payload: isolate command matching without assuming a real payload.
-  check_ccease_reply({7, 0xF0, 0, 0x36, 0, 0xE3, 7, 0x0F}, true);
+  check_ccease_reply({7, 0xF0, 0, 0x36, 0, 0xE3, 7, 0x0F}, false);
   check_ccease_reply({7, 0xF0, 0, 0x3C, 0, 0xE9, 7, 0x0F}, false);
   // Ten synthetic display bytes based on CMD_SET_DISPLAY's field layout in
   // registers.h. Length excludes the second 0x07 inserted on the wire. This
-  // exercises payload forwarding, not a confirmed 0x35/0x3C hardware pairing.
+  // exercises payload forwarding and the candidate reply-owner mapping, not
+  // a physical CA350 0x35/0x3C hardware pairing.
   check_ccease_reply({7, 0xF0, 0, 0x3C, 10, 0x84, 0x08, 0x80, 7, 7, 0, 0x3F, 0x06, 0x5B, 0x4F, 0x20, 0x15, 7, 0x0F},
-                     false);
+                     true);
 }
 
 // Christian's CA350 Lux capture in #113 anchors the data and its decoded

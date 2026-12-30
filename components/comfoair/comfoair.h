@@ -2082,6 +2082,11 @@ protected:
     return true;
   }
 
+  // Panel requests are not the ordinary read-register (request + 1) protocol.
+  // thk29's CA200 report observes 0x33 returning 0x3C, 0x9C or 0x3E.
+  // Do not open the owner on an arbitrary frame (including an unrelated read).
+  static constexpr uint8_t PANEL_DATA_REPLY = 0xFF;
+
   static uint8_t response_for_command_(uint8_t command)
   {
     switch (command)
@@ -2107,13 +2112,35 @@ protected:
     case CMD_GET_PREHEATING_STATUS:
     case CMD_GET_RF_STATUS:
     case CMD_GET_LAST_8_TIMES_PREHEATING:
-    case CMD_GET_DATA:
-    case CMD_GET_CC_EASE_PARAMETERS:
-    case CMD_GET_RF_COMMAND:
       return command + 1;
+    case CMD_GET_DATA:
+      return PANEL_DATA_REPLY;
+    case CMD_GET_CC_EASE_PARAMETERS:
+    case CMD_CCEASE_BUTTON_STATUS:
+      return RES_GET_CC_EASE_PARAMETERS;
+    case CMD_GET_RF_COMMAND:
+      return RES_GET_RF_COMMAND;
     default:
       return 0;
     }
+  }
+
+  bool matches_expected_reply_(const uint8_t *frame) const
+  {
+    if (this->expected_reply_ == 0)
+      return true;
+    // These are the observed 0x33 variants and the specific panel replies
+    // documented in registers.h and the Unleashed fork. Length and the extended
+    // command byte matter: a malformed display must not release the owner.
+    if (this->expected_reply_ == PANEL_DATA_REPLY)
+      return frame[0] == 0 &&
+             ((frame[1] == RES_GET_CC_EASE_PARAMETERS && frame[2] == 10) ||
+              (frame[1] == RES_SET_RS232_MODE && frame[2] == 1) || (frame[1] == RES_GET_DATA_2 && frame[2] == 4));
+    if (this->expected_reply_ == RES_GET_CC_EASE_PARAMETERS)
+      return frame[0] == 0 && frame[1] == RES_GET_CC_EASE_PARAMETERS && frame[2] == 10;
+    if (this->expected_reply_ == RES_GET_RF_COMMAND)
+      return frame[0] == 0 && frame[1] == RES_GET_RF_COMMAND && frame[2] == 21;
+    return frame[1] == this->expected_reply_;
   }
 
   void release_bus_()
@@ -2236,7 +2263,7 @@ protected:
             this->txMessageTo_(this->uart_proxy_, buf);
             this->last_display_frame_ = millis();
           }
-          if (this->expected_reply_ == 0 || buf[1] == this->expected_reply_)
+          if (this->matches_expected_reply_(buf))
           {
             this->release_bus_();
             this->flush_pending_proxy_command_();

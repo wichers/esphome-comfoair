@@ -20,6 +20,13 @@ component changes; ESPHome itself has a separate version.
   blinking. No physical test of this driver's proxy is claimed. Nested-ACK
   framing remains unchanged pending complete captures.
 
+### Fixed (proxy candidate, hardware retest required)
+
+- Use the CA200 report's specific CC Ease reply codes instead of request+1
+  for panel-owner matching. Retain ownership through the intermediate ACK;
+  preserve panel ACK forwarding and own polls. Nested ACK decoding remains
+  a separate fix. Thanks thk29 and Juxi98.
+
 ## [1.2.1]
 
 ### Added
