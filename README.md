@@ -388,6 +388,8 @@ display in Home Assistant. Add either or both entries to your existing `comfoair
     name: CC Ease display bytes
 ```
 
+To mirror the raw sensor on a dashboard, add the [read-only CC Ease panel card](doc/cc-ease-dashboard.md). It uses the built-in Home Assistant Markdown card, without custom cards or helper entities.
+
 For example, the captured payload `820EE666075B000000E0` is rendered as
 `Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air`. The raw
 sensor always reports 20 uppercase hex characters, including the blinking colon
