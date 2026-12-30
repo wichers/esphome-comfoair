@@ -145,20 +145,33 @@ inline void describe_display(const uint8_t (&d)[DISPLAY_SIZE], TextWriter &out)
     out.item("InR");
   else if (d[5] & 0x7F)
     out.item("level %c", segment_character(d[5]));
-  if (!init && ((d[6] & 0x7F) || (d[7] & 0x7F) || (d[8] & 0x7F)))
+  // A standalone small t next to a numeric level is the boost timer
+  // indicator, not a temperature/value. Confirmed on ComfoAir 200 in #113.
+  const uint8_t level = d[5] & 0x7F;
+  const bool boost = !init && (level == 0x06 || level == 0x5B || level == 0x4F) &&
+                     !(d[6] & 0x7F) && !(d[7] & 0x7F) && (d[8] & 0x7F) == 0x78 && !(d[9] & 0x01);
+  if (boost)
+    out.item("boost timer");
+  // The degree glyph is bit 0; X1/X2/X3 form the separate C or F glyph.
+  const uint8_t unit_bits = d[9] & 0x1C;
+  const bool has_value = !init && !boost && ((d[6] & 0x7F) || (d[7] & 0x7F) || (d[8] & 0x7F));
+  const bool known_unit = has_value && (d[9] & 0x01) && (unit_bits == 0x14 || unit_bits == 0x0C);
+  if (has_value)
   {
     out.item("shows ");
     if (d[6] & 0x7F)
       out.add("%c", segment_character(d[6]));
     out.add("%c%s%c%s", segment_character(d[7]), (d[8] & 0x80) ? "." : "", segment_character(d[8]),
-            (d[9] & 0x01) ? " C" : "");
+            known_unit ? (unit_bits == 0x14 ? " C" : " F") : ((d[9] & 0x01) ? " deg" : ""));
   }
   out.bits(d[1] >> 3, {"AUTO", "MANUAL", "FILTER", "I", "E"});
   static const char *const symbols[] = {"fan", "kitchen hood", "preheating", "frost", "EWT", "post-heating"};
   for (uint8_t i = 0; i < 6; i++)
     if (d[2 + i] & 0x80)
       out.item("%s", symbols[i]);
-  out.bits(d[9] >> 1, {"bypass", "X1", "X2", "X3", "house", "supply air", "exhaust air"});
+  // Consume only an exactly recognized unit glyph; preserve other raw X bits.
+  const uint8_t symbol_bits = known_unit ? (d[9] & ~0x1C) : d[9];
+  out.bits(symbol_bits >> 1, {"bypass", "X1", "X2", "X3", "house", "supply air", "exhaust air"});
 }
 
 inline void raw_hex(const uint8_t (&data)[DISPLAY_SIZE], char (&out)[DISPLAY_SIZE * 2 + 1])

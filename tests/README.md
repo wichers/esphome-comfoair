@@ -47,6 +47,13 @@ for what would confirm the exchange on a real unit.
 The normal native run also checks a captured CA350 Lux display payload
 and a synthetic minute change, a blinking colon, unknown and blank segments,
 invalid lengths and checksum, wrong UART direction, and unchanged forwarding.
+The separately reported ComfoAir 200 D R VV payloads from thk29 (#113) cover
+clock rollover, independent fan arrows, modes, filter, Celsius, blinking bypass
+and the boost `t`. A Fahrenheit counterpart and interrupted ACK frames are
+explicitly synthetic. Direct and proxy tests check exact raw/decoded text,
+unchanged frame forwarding and ACKs; interrupted frames are rejected and a
+subsequent valid frame recovers. No change to parser/ACK policy without full
+wire captures.
 Both optional entities are checked through generated ESPHome registration;
 config tests keep the minimal and single-sensor cases separate. Multiple frames
 in one loop produce the latest display state, not a frame-by-frame recording.

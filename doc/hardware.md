@@ -127,3 +127,35 @@ To verify the installed proxy path without sending test commands:
    using the manufacturer's shutdown and installation procedure. Verify
    normal panel display and steady fan readings passively. An absent `0x35`
    exchange or incomplete capture leaves the reply code and timing unverified.
+
+
+## CC Ease on ComfoAir 200 D R VV (payload mapping confirmed; driver unverified)
+
+[thk29's report in #113](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8212415983)
+compares real CC Ease photos with ten-byte `0x003C` payloads on a ComfoAir 200
+D R VV, using an ESP32-S3 proxy and a modified zb87 firmware, not this driver.
+The minute/day rollover, separate supply/exhaust arrows, AUTO/MANUAL, filter,
+Celsius and boost `t` are covered by replay tests. The bypass symbol blinks
+between final bytes `F7` and `F5`; this is not physical bypass-position telemetry.
+Fahrenheit is a synthetic counterpart based on ChristianGue's glyph mapping.
+Kitchen hood, EWT, post-heating, E, preheating and frost remain unverified on
+this installation. Do not send new clock/control writes in response to this report.
+
+The report also mentions ACK `07 F3` inserted inside a frame, e.g.
+`... 00 03 EE 07 [07 F3] 0F`. This is a partial example, not a complete decoded
+wire transaction. `07 07 F3` can also occur in completely valid escaped
+payload data. Stripping sequences indiscriminately could corrupt valid messages
+or change bus ownership. Regression tests characterize the current safe
+rejection and following-frame recovery with synthetic interruptions. Parser and
+proxy ACK ownership remain unchanged until complete timestamped raw captures
+from each direction are available to distinguish the cases.
+
+For a real-driver comparison, capture existing traffic from both links on a
+common clock, including complete frames and checksums, timestamps, direction,
+escaping and the panel/ventilation readings before and after each exchange.
+Compare the passive raw and textual sensors to the display without changing
+fan settings; note normal versus nested ACKs and invalid-frame counts. Record
+component commit/firmware and hardware. Keep credentials and unrelated device
+identifiers out of any shared capture. The existing CA350 Lux procedure above
+applies if applicable; this section is not a claim of physical verification
+of the repository firmware.

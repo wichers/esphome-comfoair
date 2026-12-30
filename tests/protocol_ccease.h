@@ -274,3 +274,83 @@ inline void check_ccease_poll_parity()
   }
   CHECK(!plain_uart.output.empty() && !raw.has_state() && !decoded.has_state());
 }
+
+// Actual ten-byte payloads posted by thk29 in issue #113. Framing is
+// synthesized by the independent encoder, not claimed as a full wire capture.
+inline void check_ccease_comfoair_200_captures()
+{
+  using namespace esphome;
+  struct Capture {
+    const char *hex;
+    const char *text;
+  };
+  const Capture captures[] = {
+      {"887687066D06000000E0", "Tue 17:15, level 1, MANUAL, FILTER, I, fan, house, supply air, exhaust air"},
+      {"8876870607065B5BBFF7", "Tue 17:17, level 1, shows 22.0 C, MANUAL, FILTER, I, fan, bypass, house, supply air, exhaust air"},
+      // Observed blink states differ only in the bypass bit.
+      {"8876870607065B5BBFF5", "Tue 17:17, level 1, shows 22.0 C, MANUAL, FILTER, I, fan, house, supply air, exhaust air"},
+      {"8816875B0606000000A0", "Tue 17:21, level 1, MANUAL, fan, house, exhaust air"},
+      {"8816875B060600000060", "Tue 17:21, level 1, MANUAL, fan, house, supply air"},
+      {"8816875B0606000000E0", "Tue 17:21, level 1, MANUAL, fan, house, supply air, exhaust air"},
+      {"880E875B7D5B000000E0", "Tue 17:26, level 2, AUTO, fan, house, supply air, exhaust air"},
+      {"887687067D06000000E0", "Tue 17:16, level 1, MANUAL, FILTER, I, fan, house, supply air, exhaust air"},
+      {"8813CF6D6F4F000000E0", "Tue 23:59, level 3, MANUAL, fan, house, supply air, exhaust air"},
+      {"9010BF3F3F4F000000E0", "Wed 0:00, level 3, MANUAL, fan, house, supply air, exhaust air"},
+      {"880EFF665B4F000078E0", "Tue 18:42, level 3, boost timer, AUTO, fan, house, supply air, exhaust air"},
+      // Synthetic Fahrenheit counterpart of the Celsius capture; not observed hardware.
+      {"8876870607065B5BBFEF", "Tue 17:17, level 1, shows 22.0 F, MANUAL, FILTER, I, fan, bypass, house, supply air, exhaust air"},
+  };
+  for (bool proxy : {false, true}) {
+    TestUART unit, panel;
+    TestComfoAir comp;
+    comp.set_uart_parent(&unit);
+    if (proxy) comp.set_proxy_uart_component(&panel);
+    text_sensor::TextSensor raw, decoded;
+    comp.set_cc_ease_display_raw(&raw);
+    comp.set_cc_ease_display(&decoded);
+    comp.setup();
+    for (const auto &capture : captures) {
+      std::vector<uint8_t> payload;
+      for (size_t i = 0; i < 20; i += 2) {
+        char pair[]{capture.hex[i], capture.hex[i + 1], 0};
+        payload.push_back(static_cast<uint8_t>(std::strtoul(pair, nullptr, 16)));
+      }
+      auto wire = wire_frame(0x3C, payload);
+      unit.output.clear(); panel.output.clear();
+      receive(comp, unit, wire);
+      if (proxy) {
+        CHECK(panel.output == wire && unit.output.empty());
+        receive(comp, panel, wire_ack);
+      }
+      CHECK(unit.output == wire_ack);
+      CHECK(raw.state == capture.hex);
+      if (decoded.state != capture.text) std::fprintf(stderr, "capture %s decoded as %s\n", capture.hex, decoded.state.c_str());
+      CHECK(decoded.state == capture.text);
+    }
+  }
+}
+
+// thk29 reported an ACK nested in a frame, but only a partial wire snippet
+// is available. Model two synthetic interruptions, retaining the current
+// fail-closed behavior until complete direction/timing/checksum captures are
+// available. In particular 07 07 F3 may be escaped payload, not an ACK.
+inline void check_ccease_interrupted_frame_recovery()
+{
+  using namespace esphome;
+  const auto valid = wire_frame(0x3C, {0x88, 0x76, 0x87, 0x06, 0x6D, 0x06, 0, 0, 0, 0xE0});
+  for (size_t insert_at : {size_t(6), valid.size() - 1}) {
+    TestUART unit;
+    TestComfoAir comp;
+    comp.set_uart_parent(&unit);
+    text_sensor::TextSensor raw, decoded;
+    comp.set_cc_ease_display_raw(&raw);
+    comp.set_cc_ease_display(&decoded);
+    comp.setup();
+    auto interrupted = valid;
+    interrupted.insert(interrupted.begin() + insert_at, wire_ack.begin(), wire_ack.end());
+    receive(comp, unit, interrupted);
+    CHECK(!raw.has_state() && !decoded.has_state() && unit.output.empty());
+    receive(comp, unit, valid);
+    CHECK(raw.state == "887687066D06000000E0" && unit.output == wire_ack);
+  }
+}
