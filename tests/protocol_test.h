@@ -48,6 +48,8 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
   CHECK(decoded.state == "Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air");
 }
 
+#include "protocol_panel_owner.h"
+
 inline void run_protocol_tests()
 {
   run_case("CC Ease display adds no polls", check_ccease_poll_parity);
@@ -56,6 +58,10 @@ inline void run_protocol_tests()
   run_case("CC Ease synthetic interrupted frames recover safely", check_ccease_interrupted_frame_recovery);
   run_case("CC Ease callback waits for display ACK", check_ccease_callback_mirror);
   run_case("CC Ease preserves proxy ACK characterization", run_ccease_characterization);
+  run_case("CA350 panel reply shapes, checksums and ACK", ca350_panel_data_rotation);
+  run_case("CA350 replies cannot complete other transactions", ca350_panel_wrong_owner);
+  run_case("panel owner releases on observed replies and polls normally", panel_owner_known_replies_and_own_poll);
+  run_case("panel owner rejects unrelated and malformed reply matches", panel_owner_unrelated_reply_does_not_finish);
   run_case("escape framing across all 256 suffix bytes", wire_escapes_all_prefix_suffix_pairs);
   run_case("escaped and raw checksums", wire_accepts_escaped_and_legacy_raw_checksum);
   run_case("bad frames and resynchronization", wire_rejects_bad_frames_and_resynchronizes);

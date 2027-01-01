@@ -18,6 +18,7 @@ esphome:
     - protocol_test.h
     - protocol_diagnostics.h
     - protocol_ccease.h
+    - protocol_panel_owner.h
   on_boot:
     priority: 800
     then:

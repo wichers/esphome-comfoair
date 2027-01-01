@@ -99,14 +99,13 @@ serial timing, other unit variants, or long-term stability.
 ## CC Ease on ComfoAir 350 Lux (not yet verified)
 
 `sh tests/lab.sh ccease` models two possible replies to the panel's `0x35`
-request. Both codes reach the panel in these synthetic cases, including
-`0x3C` with ten display-like payload bytes and an escaped `0x07`. `0x36`
-releases the proxy transaction immediately, so the panel ACK is forwarded on
-receipt.
-`0x3C` does not match the current expected code; the panel ACK is forwarded
-when the transaction times out and the proxy drains its pending ACK. A
-subsequent read-only fan-status request is forwarded in both cases. This
-is not evidence that a CA350 Lux actually pairs `0x35` with either reply.
+request. Both codes reach the panel. The historical driver incorrectly
+reserved the proxy for `0x36` and held `0x3C` until timeout. The candidate
+owner mapping instead expects a checksummed, ten-byte `0x3C`; `0x36` and
+short `0x3C` remain unrelated to that expected reply and drain after the
+bounded timeout. The tests verify ACK forwarding and a subsequent own poll.
+This is not evidence that a CA350 Lux physically pairs `0x35` with either
+reply; retain the hardware gate.
 
 To verify the installed proxy path without sending test commands:
 
@@ -129,7 +128,7 @@ To verify the installed proxy path without sending test commands:
    exchange or incomplete capture leaves the reply code and timing unverified.
 
 
-## CC Ease on ComfoAir 200 D R VV (payload mapping confirmed; driver unverified)
+## CC Ease on ComfoAir 200 D R VV (payload mapping confirmed; owner candidate unverified)
 
 [thk29's report in #113](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8212415983)
 compares real CC Ease photos with ten-byte `0x003C` payloads on a ComfoAir 200
@@ -141,14 +140,50 @@ Fahrenheit is a synthetic counterpart based on ChristianGue's glyph mapping.
 Kitchen hood, EWT, post-heating, E, preheating and frost remain unverified on
 this installation. Do not send new clock/control writes in response to this report.
 
-The report also mentions ACK `07 F3` inserted inside a frame, e.g.
-`... 00 03 EE 07 [07 F3] 0F`. This is a partial example, not a complete decoded
-wire transaction. `07 07 F3` can also occur in completely valid escaped
-payload data. Stripping sequences indiscriminately could corrupt valid messages
-or change bus ownership. Regression tests characterize the current safe
-rejection and following-frame recovery with synthetic interruptions. Parser and
-proxy ACK ownership remain unchanged until complete timestamped raw captures
-from each direction are available to distinguish the cases.
+The [follow-up real PR #123 trial](https://github.com/wichers/esphome-comfoair/pull/123#issuecomment-8224486050)
+ran commit `3d83103` on this CA200 for about eight minutes. thk29 reported
+unchanged ventilation/display and independently verified 799/799 payload
+decodes, but own polling starved: roughly 1.6 proxy-owner timeouts per
+second and only two display-sensor updates in six minutes. This is a
+confirmed functional proxy issue, not a finished hardware pass.
+
+The CA200 owner candidate accepts only exact known reply shapes, retains
+ownership through the intermediate ACK, and preserves the panel-ACK quiet
+window. The RC/clock and key requests `0x35`/`0x37` expect `0x3C/10`; the
+documented `0x39` expects `0x40/21` (not a CA200 physical pairing).
+
+**CA350 reply evidence.** [ChristianGue's CA350 report and two exports](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8259156430)
+identify nine rotating `0x33` reply codes, also listed in
+[Juxi98's Unleashed v1.1.0 protocol notes](https://github.com/Juxi98/comfoair-unleashed/blob/v1.1.0/doc/protocol.md).
+For a panel `0x0033/0`, code/payload lengths (in bytes) are:
+
+| Evidence | Allowed code/length |
+| --- | --- |
+| CA350 export: length and checksum valid as published, 11 examples each | `3E/4`, `9C/1`, `D2/9` |
+| CA350-reported code and documented register length; synthetic valid frames in the harness | `98/17`, `AA/8`, `CE/14`, `E0/7`, `E2/6`, `EC/7` |
+| CA200-reported display variant retained | `3C/10` |
+
+The separate RX/TX files have no shared timestamps. Of 188 TX data frames,
+33 validate verbatim and 155 fail length or checksum as published. In
+particular, the `98` lines declare zero bytes but contain 16 before the
+checksum. Neither these lines nor a zero-length `98` are accepted. Length
+17 is protocol-documented, not recovered from these lines; other equipment
+can have different lengths. No bytes were “corrected” to manufacture
+evidence. The tests use anonymous synthetic data, not a radio address.
+There is no assertion of individual request/reply pairing, ordering, timing,
+or successful physical testing of this candidate. No new polling or writes.
+
+Wrong-code/length frames are still transparently forwarded; they cannot
+release a pending panel read. Damaged frames are neither forwarded nor
+acknowledged, and cannot release it either. Synthetic request/reply/ACK
+sequences exercise successful completion and the existing 500 ms timeout.
+
+The follow-up provides [85 raw nested ACK samples](https://github.com/user-attachments/files/37015170/nested-ack-captures.txt),
+all panel-to-proxy `0x37` traffic, with relative byte timing and valid
+checksums. This owner change does **not** repair the nested-frame parser.
+Those captures do not include a common clock on the unit link or the
+causally associated unit frame. Legitimate escaped `07 07 F3` data must not
+be mistaken for a second ACK. Keep nested handling a separate evidence gate.
 
 For a real-driver comparison, capture existing traffic from both links on a
 common clock, including complete frames and checksums, timestamps, direction,

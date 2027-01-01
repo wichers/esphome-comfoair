@@ -20,6 +20,14 @@ component changes; ESPHome itself has a separate version.
   blinking. No physical test of this driver's proxy is claimed. Nested-ACK
   framing remains unchanged pending complete captures.
 
+### Fixed (proxy candidate, hardware retest required)
+
+- Match the specific CA200 and CA350 CC Ease reply shapes, not request+1.
+  Retain panel read ownership through intermediate ACKs and damaged replies;
+  preserve panel ACK forwarding and own polls. See [capture evidence and
+  limits](doc/hardware.md#cc-ease-on-comfoair-200-d-r-vv-payload-mapping-confirmed-owner-candidate-unverified).
+  Thanks thk29, ChristianGue and Juxi98.
+
 ## [1.2.1]
 
 ### Added
