@@ -22,9 +22,11 @@ component changes; ESPHome itself has a separate version.
 
 ### Fixed (proxy candidate, hardware retest required)
 
-- Use the CA200 report's specific CC Ease reply codes instead of request+1
-  for panel-owner matching. Retain ownership through the intermediate ACK;
-  preserve panel ACK forwarding and own polls. Thanks thk29 and Juxi98.
+- Match the specific CA200 and CA350 CC Ease reply shapes, not request+1.
+  Retain panel read ownership through intermediate ACKs and damaged replies;
+  preserve panel ACK forwarding and own polls. See [capture evidence and
+  limits](doc/hardware.md#cc-ease-on-comfoair-200-d-r-vv-payload-mapping-confirmed-owner-candidate-unverified).
+  Thanks thk29, ChristianGue and Juxi98.
 - Separately recover the five captured panel-side `0x37` nested ACK
   positions after length/checksum validation. Preserve the observed ACK as
   its own pending event before the recovered frame. No unit-side parser
