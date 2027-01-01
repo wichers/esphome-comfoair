@@ -91,6 +91,12 @@ inline void panel_owner_unrelated_reply_does_not_finish()
       CHECK(unit.output.empty());
       panel.output.clear();
     }
+    // A broken CA350-shaped frame cannot end any pending panel read.
+    // The exported 0x98 records declare zero despite containing 16 bytes.
+    auto malformed = wire_frame(0x98, std::vector<uint8_t>(16, 0));
+    malformed[4] = 0;
+    receive(comp, unit, malformed);
+    CHECK(unit.output.empty() && panel.output.empty() && comp.bus_owner_ == TestComfoAir::BusOwner::PROXY);
     receive(comp, panel, wire_ack);
     CHECK(unit.output.empty() && comp.bus_owner_ == TestComfoAir::BusOwner::PROXY);
     test_clock::advance(500);
