@@ -90,6 +90,17 @@ All fixtures use local component sources, so CI tests the PR rather than master.
 The build job fails on a deprecated `check_uart_settings` warning and retains
 build logs. Version pins are deliberate: update them when testing new releases.
 
+### CA200 proxy candidate evidence
+
+`panel_ack_captures.h` contains all 85 literal, source-marked `0x37` captures
+from thk29's PR #123 follow-up, including relative byte starts and source
+file SHA256. `protocol_panel_ack.h` drives the actual component proxy loop
+and checks exact ACK-before-frame TX, captured checksums, incomplete and
+malformed recovery, escaped ordinary data, and busy-owner/queued-control
+ordering. The preceding unit display and chronology of the full owner
+exchanges are synthetic; the captures are panel-side only. This is not a
+physical bus timing or control test. See [hardware evidence](../doc/hardware.md#nested-panel-acks-separate-candidate-not-physically-verified).
+
 These are build and software tests, not a physical UART/timing or Home Assistant
 integration test. They do not prove every decoded sensor value or climate control
 command against real hardware. A passive OTA smoke test must use the actual
