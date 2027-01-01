@@ -47,11 +47,13 @@ inline void panel_owner_known_replies_and_own_poll()
     panel.output.clear();
     test_clock::advance(3);
     receive(comp, panel, wire_ack);
-    CHECK(unit.output == wire_ack);
+    auto expected = wire_ack;
+    expected.insert(expected.end(), poll.begin(), poll.end());
+    CHECK(unit.output == expected && comp.bus_owner_ == TestComfoAir::BusOwner::ESP && comp.update_counter_ == -3);
     unit.output.clear();
     test_clock::advance(10);
-    comp.update();
-    CHECK(unit.output == poll && comp.bus_owner_ == TestComfoAir::BusOwner::ESP && comp.update_counter_ == -3);
+    comp.loop();
+    CHECK(unit.output.empty() && comp.update_counter_ == -3);
     unit.output.clear();
     receive(comp, unit, wire_ack);
     CHECK(unit.output.empty() && panel.output.empty() && comp.bus_owner_ == TestComfoAir::BusOwner::ESP);

@@ -48,6 +48,7 @@ inline void check_generated_component_version(esphome::comfoair::ComfoAirCompone
   CHECK(decoded.state == "Sun 14:47, level 2, AUTO, fan, house, supply air, exhaust air");
 }
 
+#include "protocol_deferred_poll.h"
 #include "protocol_panel_ack.h"
 #include "protocol_panel_owner.h"
 
@@ -106,6 +107,14 @@ inline void run_protocol_tests()
   run_case("efficiency expires while proxy transaction remains active", efficiencies_expire_during_busy_proxy);
   run_case("efficiency slow callback preserves already-buffered proxy reply",
            efficiencies_slow_busy_callback_never_loses_buffered_reply);
+  run_case("deferred poll sustains phase-aligned owner traffic", [] { deferred_poll_sustained_panel(false); });
+  run_case("deferred poll sustains phase-aligned quiet traffic", [] { deferred_poll_sustained_panel(true); });
+  run_case("deferred poll waits for buffered and partial frames", deferred_poll_waits_for_buffered_and_partial_frames);
+  run_case("deferred poll coalesces many missed ticks", deferred_poll_coalesces_many_ticks);
+  run_case("deferred poll timeout and lost ACK recovery", deferred_poll_timeout_and_lost_ack_recovery);
+  run_case("deferred poll does not alter direct UART ticks", deferred_poll_direct_uart_has_no_implicit_ticks);
+  run_case("deferred poll preserves next nested panel transaction",
+           deferred_poll_finishes_before_next_nested_panel_request);
   run_case("decoder reads hours", decoder_reads_hours);
   run_case("decoder reads preheating and frost", decoder_reads_preheating_and_frost);
   run_case("decoder reads delays", decoder_reads_delays);

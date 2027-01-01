@@ -229,6 +229,43 @@ installer, simulated keys, manual controls or experimental feature activation
 is necessary. Until that retest, the previous CA200 proxy trial remains a
 failed transport test and this firmware is a candidate only.
 
+### Own-poll scheduling (third candidate, not physically verified)
+
+[thk29's follow-up](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8230601905)
+identifies a separate scheduling problem: even when every panel transaction
+completes, periodic own updates can repeatedly land during the panel owner
+or ACK quiet window. The unchanged update routine skips that opportunity.
+[The Unleashed author confirmed it](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8231299130).
+The reported hour-long CA200 success used Unleashed plus thk29's own changes,
+not this repository's unchanged firmware or any of these three PRs.
+
+Independent synthetic host replay of the exact preceding owner and nested
+candidates reproduced it: every two-second own tick aligned with an 80 ms
+panel cycle, 750 valid panel exchanges/60 seconds, 30 skipped own ticks and
+750 observed idle gaps (both the active-owner and ACK-quiet phases). No
+requested temperature arrived, but explicitly calling update in the next
+idle gap sent a correct D1 request and returned T1. The earlier 50 ms cycles
+reproduced the same failure.
+
+The third candidate coalesces one due slot and services it from `loop()`
+after normal RX/ACK and observation/control processing, only when both
+UART buffers and partial frames are clear, no proxy frame or control is
+pending, the owner is idle, and the existing display quiet window has ended.
+Never force an own poll if there is no safe opportunity. An empty configured
+slot or successful read consumes that single tick; a failed ready attempt
+waits for the next periodic tick. The existing readback priority, timeout
+and direct UART behavior remain unchanged; no backlog or burst is added.
+
+In the matching 60-second synthetic tests the candidate forwards all 750
+panel exchanges and sends all 30/30 due slots, including temperature, fan,
+filter and operating-hour reads, in both phases. Tests also cover buffered
+or partial frames, ten missed ticks coalesced to one, nested panel traffic
+queued during an ESP read, existing controls/readback priority, empty slots,
+missing replies and panel ACKs, and no polling without an actual due tick.
+This supports only a software scheduling candidate; actual turnaround,
+panel cadence, long-term behavior and quiet-window safety need the same
+CA200 paired timing retest. Until then keep the release gate closed.
+
 For a real-driver comparison, capture existing traffic from both links on a
 common clock, including complete frames and checksums, timestamps, direction,
 escaping and the panel/ventilation readings before and after each exchange.
