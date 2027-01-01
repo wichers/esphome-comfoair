@@ -147,18 +147,36 @@ decodes, but own polling starved: roughly 1.6 proxy-owner timeouts per
 second and only two display-sensor updates in six minutes. This is a
 confirmed functional proxy issue, not a finished hardware pass.
 
-The candidate owner fix follows the observed `0x33` reply variants `0x3C`,
-`0x9C` and `0x3E` (known payload lengths 10, 1 and 4). It expects a display
-reply for `0x35` and `0x37`, and the documented RF reply `0x40` for `0x39`
-(the latter is not a CA200 physical pairing). It retains the transaction
-through an intermediate ACK, releases only on the matching response, and
-preserves the panel-ACK quiet window. Unrelated or short replies do not
-release the owner. Thanks to thk29 for the observations and Juxi98 for the
-fork's reply-mapping investigation. Unlike an arbitrary-reply wildcard,
-this candidate's `0x33` set is intentionally limited to the reported codes.
-Synthetic full request/reply/ACK sequences demonstrate normal own polling
-and recovery after a 500 ms timeout. Real paired timing and other model
-reply variants remain unverified.
+The CA200 owner candidate accepts only exact known reply shapes, retains
+ownership through the intermediate ACK, and preserves the panel-ACK quiet
+window. The RC/clock and key requests `0x35`/`0x37` expect `0x3C/10`; the
+documented `0x39` expects `0x40/21` (not a CA200 physical pairing).
+
+**CA350 reply evidence.** [ChristianGue's CA350 report and two exports](https://github.com/wichers/esphome-comfoair/issues/113#issuecomment-8259156430)
+identify nine rotating `0x33` reply codes, also listed in
+[Juxi98's Unleashed v1.1.0 protocol notes](https://github.com/Juxi98/comfoair-unleashed/blob/v1.1.0/doc/protocol.md).
+For a panel `0x0033/0`, code/payload lengths (in bytes) are:
+
+| Evidence | Allowed code/length |
+| --- | --- |
+| CA350 export: length and checksum valid as published, 11 examples each | `3E/4`, `9C/1`, `D2/9` |
+| CA350-reported code and documented register length; synthetic valid frames in the harness | `98/17`, `AA/8`, `CE/14`, `E0/7`, `E2/6`, `EC/7` |
+| CA200-reported display variant retained | `3C/10` |
+
+The separate RX/TX files have no shared timestamps. Of 188 TX data frames,
+33 validate verbatim and 155 fail length or checksum as published. In
+particular, the `98` lines declare zero bytes but contain 16 before the
+checksum. Neither these lines nor a zero-length `98` are accepted. Length
+17 is protocol-documented, not recovered from these lines; other equipment
+can have different lengths. No bytes were “corrected” to manufacture
+evidence. The tests use anonymous synthetic data, not a radio address.
+There is no assertion of individual request/reply pairing, ordering, timing,
+or successful physical testing of this candidate. No new polling or writes.
+
+Wrong-code/length frames are still transparently forwarded; they cannot
+release a pending panel read. Damaged frames are neither forwarded nor
+acknowledged, and cannot release it either. Synthetic request/reply/ACK
+sequences exercise successful completion and the existing 500 ms timeout.
 
 The follow-up provides [85 raw nested ACK samples](https://github.com/user-attachments/files/37015170/nested-ack-captures.txt),
 all panel-to-proxy `0x37` traffic, with relative byte timing and valid
