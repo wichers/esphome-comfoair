@@ -2123,12 +2123,19 @@ protected:
     return true;
   }
 
-  // Panel requests are not the ordinary read-register (request + 1) protocol.
-  // thk29's CA200 report observes 0x33 returning 0x3C, 0x9C or 0x3E.
-  // Do not open the owner on an arbitrary frame (including an unrelated read).
-  static constexpr uint8_t PANEL_DATA_REPLY = 0xFF;
+  // Sentinels are outside the one-byte response-code space. An unrecognized
+  // 0x33 request shape is forwarded, but cannot claim a reply by that code.
+  static constexpr uint16_t PANEL_DATA_REPLY = 0x100;
+  static constexpr uint16_t UNMATCHED_PANEL_DATA = 0x101;
 
-  static uint8_t response_for_command_(uint8_t command)
+  static uint16_t response_for_panel_frame_(const uint8_t *frame)
+  {
+    if (frame[1] == CMD_GET_DATA && (frame[0] != 0 || frame[2] != 0))
+      return UNMATCHED_PANEL_DATA;
+    return response_for_command_(frame[1]);
+  }
+
+  static uint16_t response_for_command_(uint8_t command)
   {
     switch (command)
     {
@@ -2170,13 +2177,37 @@ protected:
   {
     if (this->expected_reply_ == 0)
       return true;
-    // These are the observed 0x33 variants and the specific panel replies
-    // documented in registers.h and the Unleashed fork. Length and the extended
-    // command byte matter: a malformed display must not release the owner.
+    // A panel 0x0033/0 gets one of several replies, not request+1. Match
+    // an exact extended-command/code/length only after wire validation.
     if (this->expected_reply_ == PANEL_DATA_REPLY)
-      return frame[0] == 0 &&
-             ((frame[1] == RES_GET_CC_EASE_PARAMETERS && frame[2] == 10) ||
-              (frame[1] == RES_SET_RS232_MODE && frame[2] == 1) || (frame[1] == RES_GET_DATA_2 && frame[2] == 4));
+    {
+      if (this->bus_owner_ != BusOwner::PROXY || frame[0] != 0)
+        return false;
+      switch (frame[1])
+      {
+      case RES_GET_CC_EASE_PARAMETERS: // CA200 display
+        return frame[2] == 10;
+      case RES_GET_DATA_2: // 0x3E
+        return frame[2] == 4;
+      case RES_GET_DATA_4: // 0x98
+        return frame[2] == 17;
+      case RES_GET_DATA_5: // 0x9C
+        return frame[2] == 1;
+      case RES_GET_DATA_6: // 0xAA
+        return frame[2] == 8;
+      case RES_GET_DATA_7: // 0xCE
+        return frame[2] == 14;
+      case RES_GET_DATA_8: // 0xD2
+        return frame[2] == 9;
+      case RES_GET_DATA_9:  // 0xE0
+      case RES_GET_DATA_11: // 0xEC
+        return frame[2] == 7;
+      case RES_GET_DATA_10: // 0xE2
+        return frame[2] == 6;
+      default:
+        return false;
+      }
+    }
     if (this->expected_reply_ == RES_GET_CC_EASE_PARAMETERS)
       return frame[0] == 0 && frame[1] == RES_GET_CC_EASE_PARAMETERS && frame[2] == 10;
     if (this->expected_reply_ == RES_GET_RF_COMMAND)
@@ -2228,7 +2259,7 @@ protected:
     }
     if (!this->try_acquire_bus_(BusOwner::PROXY))
       return;
-    this->expected_reply_ = response_for_command_(this->pending_proxy_msg_[1]);
+    this->expected_reply_ = response_for_panel_frame_(this->pending_proxy_msg_);
     this->txMessageTo_(*this, this->pending_proxy_msg_);
     this->proxy_msg_pending_ = false;
   }
@@ -2338,6 +2369,10 @@ protected:
         if (!from_display)
         {
           ESP_LOGW(TAG, "RX: Invalid message (checksum, length or payload limit; from CA350).");
+          // A damaged reply cannot complete a pending panel read. Wait for a
+          // valid match or the existing transaction timeout; never ACK damage.
+          if (this->bus_owner_ == BusOwner::PROXY && this->expected_reply_ != 0)
+            break;
           this->release_bus_();
           this->flush_pending_proxy_command_();
         }
@@ -2360,7 +2395,7 @@ protected:
   bool last_command_sent_{true};
   DeferredPoll deferred_poll_{DeferredPoll::NONE};
   BusOwner bus_owner_{BusOwner::IDLE};
-  uint8_t expected_reply_{0};
+  uint16_t expected_reply_{0};
   uint32_t bus_busy_since_{0};
   uint32_t last_unit_rx_{0};
   uint32_t last_display_frame_{0};
